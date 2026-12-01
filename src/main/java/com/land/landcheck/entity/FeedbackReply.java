@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 异议工单回复实体，对应 feedback_reply 表。
+ */
 @Data
 @TableName("feedback_reply")
 public class FeedbackReply {

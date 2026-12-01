@@ -13,8 +13,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
+/**
+ * 时间序列化配置。
+ *
+ * <p>统一前后端日期格式：LocalDateTime 使用 {@code yyyy-MM-dd HH:mm:ss}，
+ * LocalDate 使用 {@code yyyy-MM-dd}，避免默认 ISO 格式与前端解析不一致。</p>
+ */
 @Configuration
 public class JacksonConfig {
+
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter D = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 

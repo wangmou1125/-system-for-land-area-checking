@@ -8,6 +8,9 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * 地块拐点实体，对应 plot_vertex 表，按序号保存每个拐点坐标。
+ */
 @Data
 @TableName("plot_vertex")
 public class PlotVertex {

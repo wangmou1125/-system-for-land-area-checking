@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 通知公告实体，对应 notice 表。
+ */
 @Data
 @TableName("notice")
 public class Notice {

@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 农户档案实体，对应 farmer 表，关联登录账号与所属村组。
+ */
 @Data
 @TableName("farmer")
 public class Farmer {

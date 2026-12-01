@@ -1,3 +1,4 @@
+<!-- 地块一张图：离线卫星底图、按状态着色、悬停提示与详情抽屉。 -->
 <template>
   <div class="map-page">
     <div ref="mapEl" class="map-canvas"></div>

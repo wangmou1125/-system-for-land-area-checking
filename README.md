@@ -1,6 +1,8 @@
 # 农村耕地确权土地面积核查系统（land-check）
 
 > 基于地块拐点坐标（GeoJSON）自动核算耕地面积，与确权登记面积比对并标记异常、检测地块重叠冲突的 **WebGIS 全栈毕业设计项目**。
+>
+> 后续优化与答辩准备计划见 [TODO.md](TODO.md)。
 
 - 后端：Spring Boot 3 + MyBatis-Plus + MySQL
 - 前端：Vue 3 + Element Plus + Leaflet + ECharts

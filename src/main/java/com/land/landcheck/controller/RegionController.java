@@ -1,7 +1,7 @@
 package com.land.landcheck.controller;
 
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.entity.Region;
 import com.land.landcheck.service.RegionService;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 行政区划管理接口，写操作仅管理员可用。
+ */
 @RestController
 @RequestMapping("/api/regions")
 @RequiredArgsConstructor

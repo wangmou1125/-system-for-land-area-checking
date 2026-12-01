@@ -1,3 +1,4 @@
+<!-- 工作台：统计卡片、面积分布、村组对比、月度趋势与待办。 -->
 <template>
   <div class="page dashboard">
     <div class="page-header">

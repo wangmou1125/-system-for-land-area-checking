@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 系统用户实体，对应 sys_user 表，密码使用 BCrypt 存储。
+ */
 @Data
 @TableName("sys_user")
 public class SysUser {

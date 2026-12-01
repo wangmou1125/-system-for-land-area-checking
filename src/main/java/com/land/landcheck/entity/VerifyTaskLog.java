@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 核查任务流转日志实体，对应 verify_task_log 表。
+ */
 @Data
 @TableName("verify_task_log")
 public class VerifyTaskLog {

@@ -25,6 +25,14 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * 地块核心业务服务。
+ *
+ * <p>负责地块增删改查、GeoJSON 批量导入、拐点面积核算、权属材料与变更留痕。
+ * 面积统一由 {@link com.land.landcheck.util.GeoUtil} 按球面多边形公式计算并换算为亩；
+ * 实测面积与确权面积的差异率超过系统配置阈值（默认 3%）时标记为 ABNORMAL，
+ * 否则为 NORMAL；从未实测的地块为 UNMEASURED。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class PlotService {
@@ -44,6 +52,9 @@ public class PlotService {
     private final OverlapService overlapService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * 分页查询地块；FARMER 角色只能看到本人名下地块，其他角色可查看全部。
+     */
     public Page<Plot> page(int pageNum, int pageSize, String keyword, String village, String landType, String areaStatus) {
         LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
         LoginUser user = AuthContext.require();
@@ -60,6 +71,9 @@ public class PlotService {
         return plotMapper.selectPage(new Page<>(pageNum, pageSize), q);
     }
 
+    /**
+     * 一张图数据：返回地块列表及 GeoJSON 几何，农户同样按本人过滤。
+     */
     public List<Map<String, Object>> mapData() {
         LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
         LoginUser user = AuthContext.require();
@@ -92,6 +106,9 @@ public class PlotService {
         return result;
     }
 
+    /**
+     * 地块详情：主表、几何、拐点、附件、核查记录与变更历史。
+     */
     public Map<String, Object> detail(Long id) {
         Plot plot = requirePlot(id);
         checkAccess(plot);
@@ -118,6 +135,9 @@ public class PlotService {
         return m;
     }
 
+    /**
+     * 保存地块：id 为空新增，否则更新；两种情况都会重算面积并写入变更留痕。
+     */
     @Transactional
     public Plot save(PlotSaveReq req) {
         if (req.getId() != null) {
@@ -168,6 +188,12 @@ public class PlotService {
         return plot;
     }
 
+    /**
+     * 统一的面积核算与基础字段填充。
+     *
+     * <p>根据外环坐标重算实测面积、中心点与 GeoJSON，计算与确权面积的差值和差异率，
+     * 并按系统阈值判定异常状态；新增、编辑、重新核算与导入都复用该方法，保证口径一致。</p>
+     */
     private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason) {
         double computed = round4(GeoUtil.areaMu(ring));
         double[] center = GeoUtil.center(ring);
@@ -244,6 +270,17 @@ public class PlotService {
         }
     }
 
+    /**
+     * 从 GeoJSON 批量导入地块。
+     *
+     * <p>兼容 FeatureCollection 与要素数组，属性字段支持 plot_id/plotCode/code、
+     * owner_name/ownerName、village_group/villageGroup、land_type、confirm_area 等别名。
+     * 同一地块编号重复导入时执行更新；权属人不存在时自动建立农户档案；
+     * 导入完成后自动执行一次重叠检测并记录导入批次统计。</p>
+     *
+     * @param file 上传的 .geojson/.json 文件
+     * @return 批次信息与新增/更新/异常/跳过数量
+     */
     @Transactional
     public Map<String, Object> importGeoJson(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new BizException("请选择 GeoJSON 文件");
@@ -382,6 +419,9 @@ public class PlotService {
                 .stream().map(Plot::getVillageGroup).filter(Objects::nonNull).distinct().sorted().collect(Collectors.toList());
     }
 
+    /**
+     * 按最新拐点重新核算面积并刷新异常状态。
+     */
     @Transactional
     public void recalc(Long id) {
         Plot plot = requirePlot(id);
@@ -392,6 +432,9 @@ public class PlotService {
         logService.record("面积核算", "重新核算地块 " + plot.getPlotCode(), "POST", null);
     }
 
+    /**
+     * 逻辑删除地块（is_deleted=1），保留历史核查与变更记录。
+     */
     public void delete(Long id) {
         Plot plot = requirePlot(id);
         plot.setIsDeleted(1);
@@ -404,6 +447,9 @@ public class PlotService {
         return attachmentMapper.selectList(new LambdaQueryWrapper<PlotAttachment>().eq(PlotAttachment::getPlotId, plotId).orderByDesc(PlotAttachment::getId));
     }
 
+    /**
+     * 上传权属或佐证材料：文件落盘后写入 file_info 与 plot_attachment。
+     */
     @Transactional
     public PlotAttachment addAttachment(Long plotId, MultipartFile file, String type, String remark) {
         checkAccess(requirePlot(plotId));

@@ -1,8 +1,8 @@
 package com.land.landcheck.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.dto.UserSaveReq;
 import com.land.landcheck.entity.Farmer;
 import com.land.landcheck.entity.Inspector;
@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 用户、农户与核查员管理接口，仅管理员可访问。
+ */
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor

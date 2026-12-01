@@ -1,8 +1,8 @@
 package com.land.landcheck.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.dto.FeedbackReq;
 import com.land.landcheck.dto.HandleReq;
 import com.land.landcheck.entity.FeedbackReply;
@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+/**
+ * 异议工单接口：农户提交与查看，核查员/管理员回复与办结。
+ */
 @RestController
 @RequestMapping("/api/feedback")
 @RequiredArgsConstructor

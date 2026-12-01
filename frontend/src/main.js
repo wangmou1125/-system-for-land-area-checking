@@ -1,4 +1,5 @@
-import { createApp } from 'vue'
+/** 应用入口：注册 Element Plus（中文语言包）、全部图标组件、路由与全局样式。 */
+import {createApp} from 'vue'
 import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'

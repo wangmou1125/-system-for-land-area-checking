@@ -1,3 +1,4 @@
+<!-- 地块编辑弹窗：属性录入、坐标粘贴与面积预览。 -->
 <template>
   <el-dialog v-model="visible" :title="isEdit ? '编辑地块信息' : '新增地块'" width="780px" :destroy-on-close="true" top="5vh">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="98px" size="default">

@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 行政区划实体，对应 region 表，支持省/市/县/镇/村五级。
+ */
 @Data
 @TableName("region")
 public class Region {

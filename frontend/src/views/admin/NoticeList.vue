@@ -1,3 +1,4 @@
+<!-- 公告管理：公告发布、编辑与删除。 -->
 <template>
   <div class="page">
     <div class="page-header">

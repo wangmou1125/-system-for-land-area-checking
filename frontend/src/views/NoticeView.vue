@@ -1,3 +1,4 @@
+<!-- 通知公告：公告列表与详情。 -->
 <template>
   <div class="page">
     <div class="page-header">

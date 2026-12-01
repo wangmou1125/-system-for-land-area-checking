@@ -4,6 +4,9 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 
+/**
+ * 新增或编辑地块的请求参数。
+ */
 @Data
 public class PlotSaveReq {
     private Long id;

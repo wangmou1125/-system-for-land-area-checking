@@ -1,3 +1,4 @@
+<!-- 地块详情抽屉：属性、拐点、附件、核查与变更历史。 -->
 <template>
   <el-drawer v-model="visible" size="760px" :destroy-on-close="true" class="plot-drawer">
     <template #header>

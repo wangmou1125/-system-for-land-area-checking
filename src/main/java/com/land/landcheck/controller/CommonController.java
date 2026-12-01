@@ -13,13 +13,19 @@ import com.land.landcheck.service.ConfigService;
 import com.land.landcheck.service.PlotService;
 import com.land.landcheck.service.RegionService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 公共基础数据接口：区划树、村组、字典、地类、系统配置与公告，供各页面初始化下拉选项。
+ */
 @RestController
 @RequestMapping("/api/common")
 @RequiredArgsConstructor

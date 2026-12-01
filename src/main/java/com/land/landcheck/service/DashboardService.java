@@ -3,7 +3,10 @@ package com.land.landcheck.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.land.landcheck.common.AuthContext;
 import com.land.landcheck.common.LoginUser;
-import com.land.landcheck.entity.*;
+import com.land.landcheck.entity.FeedbackTicket;
+import com.land.landcheck.entity.Plot;
+import com.land.landcheck.entity.VerifyRecord;
+import com.land.landcheck.entity.VerifyTask;
 import com.land.landcheck.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -14,6 +17,14 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.*;
 
+/**
+ * 工作台统计服务。
+ *
+ * <p>按当前用户角色汇总地块数量、面积、异常/重叠/待实测分布、村组对比、
+ * 地类构成、近 6 个月核查趋势与待办数量；农户只统计本人名下地块。</p>
+ *
+ * <p>注意：当前实现一次性加载地块后在内存聚合，数据量大时应改为 SQL 聚合。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class DashboardService {
@@ -24,6 +35,9 @@ public class DashboardService {
     private final VerifyRecordMapper recordMapper;
     private final FeedbackTicketMapper ticketMapper;
 
+    /**
+     * 返回工作台所需的全部统计指标。
+     */
     public Map<String, Object> dashboard() {
         LoginUser user = AuthContext.require();
         LambdaQueryWrapper<Plot> pq = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
@@ -110,6 +124,7 @@ public class DashboardService {
         byLandType.forEach((k, v) -> landTypeStats.add(Map.of("name", k, "value", v)));
 
         List<Map<String, Object>> monthStats = new ArrayList<>();
+        // 近 6 个月核查数量：逐月 count，后续可合并为一条 GROUP BY 查询
         for (int i = 5; i >= 0; i--) {
             YearMonth ym = YearMonth.now().minusMonths(i);
             LocalDate start = ym.atDay(1);

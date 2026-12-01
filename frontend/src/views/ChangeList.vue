@@ -1,3 +1,4 @@
+<!-- 变更留痕：面积/权属/图形变更的前后快照。 -->
 <template>
   <div class="page">
     <div class="page-header">

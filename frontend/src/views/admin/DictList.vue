@@ -1,3 +1,4 @@
+<!-- 数据字典：字典类型与字典项维护。 -->
 <template>
   <div class="page">
     <div class="page-header">

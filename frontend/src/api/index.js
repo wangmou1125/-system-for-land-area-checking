@@ -1,6 +1,9 @@
+/**
+ * Axios 封装：统一 /api 前缀，自动携带 JWT，集中处理 401 与业务错误提示。
+ */
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
-import { auth, clearAuth } from '../store/auth'
+import {ElMessage} from 'element-plus'
+import {auth, clearAuth} from '../store/auth'
 
 const http = axios.create({ baseURL: '/api', timeout: 60000 })
 

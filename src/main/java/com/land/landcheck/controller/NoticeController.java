@@ -3,8 +3,8 @@ package com.land.landcheck.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.land.landcheck.common.AuthContext;
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.entity.Notice;
 import com.land.landcheck.mapper.NoticeMapper;
 import com.land.landcheck.service.LogService;
@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 通知公告管理接口：查询、编辑、删除，写操作仅管理员可用。
+ */
 @RestController
 @RequestMapping("/api/notices")
 @RequiredArgsConstructor

@@ -4,6 +4,11 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.land.landcheck.entity.DictType;
 import org.apache.ibatis.annotations.Mapper;
 
+/**
+ * 字典类型表 Mapper。
+ *
+ * <p>继承 MyBatis-Plus BaseMapper 提供的通用 CRUD 能力。</p>
+ */
 @Mapper
 public interface DictTypeMapper extends BaseMapper<DictType> {
 }

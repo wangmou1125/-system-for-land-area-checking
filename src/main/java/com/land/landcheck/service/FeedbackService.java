@@ -7,16 +7,8 @@ import com.land.landcheck.common.BizException;
 import com.land.landcheck.common.LoginUser;
 import com.land.landcheck.dto.FeedbackReq;
 import com.land.landcheck.dto.HandleReq;
-import com.land.landcheck.entity.Farmer;
-import com.land.landcheck.entity.FeedbackReply;
-import com.land.landcheck.entity.FeedbackTicket;
-import com.land.landcheck.entity.Plot;
-import com.land.landcheck.entity.SysUser;
-import com.land.landcheck.mapper.FarmerMapper;
-import com.land.landcheck.mapper.FeedbackReplyMapper;
-import com.land.landcheck.mapper.FeedbackTicketMapper;
-import com.land.landcheck.mapper.PlotMapper;
-import com.land.landcheck.mapper.SysUserMapper;
+import com.land.landcheck.entity.*;
+import com.land.landcheck.mapper.*;
 import com.land.landcheck.util.CodeUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,6 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.*;
 
+/**
+ * 异议反馈服务。
+ *
+ * <p>农户对本人名下地块提交异议工单，核查员/管理员回复并办结；
+ * 状态流转：PENDING 待处理 → PROCESSING 处理中 → DONE 已完成 / REJECTED 已驳回。
+ * 农户只能查看和提交自己的工单，越权访问返回 403。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class FeedbackService {
@@ -35,6 +34,9 @@ public class FeedbackService {
     private final SysUserMapper userMapper;
     private final LogService logService;
 
+    /**
+     * 农户提交异议工单，校验地块归属并生成工单编号。
+     */
     @Transactional
     public FeedbackTicket create(FeedbackReq req) {
         LoginUser user = AuthContext.require();
@@ -60,6 +62,9 @@ public class FeedbackService {
         return ticket;
     }
 
+    /**
+     * 分页查询工单：农户只看本人，管理端可按状态与关键字筛选。
+     */
     public Page<Map<String, Object>> page(int pageNum, int pageSize, String status, String keyword) {
         LambdaQueryWrapper<FeedbackTicket> q = new LambdaQueryWrapper<>();
         LoginUser user = AuthContext.require();
@@ -102,6 +107,9 @@ public class FeedbackService {
         return result;
     }
 
+    /**
+     * 工单详情：工单、地块、农户、处理人及全部回复。
+     */
     public Map<String, Object> detail(Long id) {
         FeedbackTicket ticket = ticketMapper.selectById(id);
         if (ticket == null) throw new BizException("工单不存在");
@@ -117,6 +125,9 @@ public class FeedbackService {
         return m;
     }
 
+    /**
+     * 工作人员回复工单，自动置为处理中并记录处理人。
+     */
     @Transactional
     public FeedbackReply reply(Long ticketId, String content) {
         if (content == null || content.isBlank()) throw new BizException("请填写回复内容");
@@ -138,6 +149,9 @@ public class FeedbackService {
         return reply;
     }
 
+    /**
+     * 办结工单：需给出 DONE/REJECTED 与处理结果。
+     */
     @Transactional
     public void handle(Long ticketId, HandleReq req) {
         LoginUser user = AuthContext.require();

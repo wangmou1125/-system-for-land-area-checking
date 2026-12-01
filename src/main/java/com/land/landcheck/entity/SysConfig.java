@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 系统参数实体，对应 sys_config 表，以键值对形式保存业务配置。
+ */
 @Data
 @TableName("sys_config")
 public class SysConfig {

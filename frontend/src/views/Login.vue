@@ -1,3 +1,4 @@
+<!-- 登录页：账号密码登录与最新公告展示。 -->
 <template>
   <div class="login-page login-bg">
     <div class="bg-orb orb-a"></div>

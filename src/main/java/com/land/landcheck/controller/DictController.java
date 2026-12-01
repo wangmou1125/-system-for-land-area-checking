@@ -1,8 +1,8 @@
 package com.land.landcheck.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.entity.DictItem;
 import com.land.landcheck.entity.DictType;
 import com.land.landcheck.mapper.DictItemMapper;
@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * 数据字典接口：字典类型与字典项的维护，写操作仅管理员可用。
+ */
 @RestController
 @RequestMapping("/api/dicts")
 @RequiredArgsConstructor

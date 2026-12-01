@@ -1,7 +1,7 @@
 package com.land.landcheck.controller;
 
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.entity.SysConfig;
 import com.land.landcheck.service.ConfigService;
 import com.land.landcheck.service.LogService;
@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * 系统参数管理接口，仅管理员可修改。
+ */
 @RestController
 @RequestMapping("/api/configs")
 @RequiredArgsConstructor

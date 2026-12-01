@@ -7,13 +7,18 @@ import com.land.landcheck.entity.SysConfig;
 import com.land.landcheck.mapper.NoticeMapper;
 import com.land.landcheck.service.ConfigService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 免登录公共接口：系统配置、公告与健康检查，供登录页使用。
+ */
 @RestController
 @RequestMapping("/api/public")
 @RequiredArgsConstructor

@@ -1,3 +1,4 @@
+<!-- 系统配置：面积容差、地图中心等参数维护。 -->
 <template>
   <div class="page">
     <div class="page-header">

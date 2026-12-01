@@ -5,6 +5,9 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+/**
+ * 字典类型实体，对应 dict_type 表，如地类、材料类型等。
+ */
 @Data
 @TableName("dict_type")
 public class DictType {

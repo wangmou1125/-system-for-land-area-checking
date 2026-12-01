@@ -1,3 +1,4 @@
+<!-- 核查提交弹窗：录入实测面积与核查结论。 -->
 <template>
   <el-dialog v-model="visible" title="填写核查结果" width="580px" :destroy-on-close="true">
     <div class="plot-brief" v-if="plot">

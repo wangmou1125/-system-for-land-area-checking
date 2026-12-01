@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * 工作台统计接口，返回当前用户可见的数据概览。
+ */
 @RestController
 @RequestMapping("/api/dashboard")
 @RequiredArgsConstructor

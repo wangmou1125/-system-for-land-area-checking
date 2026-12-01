@@ -27,6 +27,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 用户与账号服务。
+ *
+ * <p>负责登录鉴权、个人资料、密码管理、用户分页，以及农户/核查员档案的联动维护。
+ * 登录成功会更新最后登录时间并写入操作日志。</p>
+ *
+ * <p>注意：当前未实现登录失败次数限制与账号锁定，生产环境需补充。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -38,6 +46,9 @@ public class UserService {
     private final JwtUtil jwtUtil;
     private final LogService logService;
 
+    /**
+     * 校验账号密码与启用状态，签发 JWT 并返回用户信息与角色档案 id。
+     */
     public Map<String, Object> login(LoginReq req) {
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, req.getUsername()).last("limit 1"));
         if (user == null || !encoder.matches(req.getPassword(), user.getPassword())) throw new BizException("账号或密码错误");
@@ -56,6 +67,9 @@ public class UserService {
         return data;
     }
 
+    /**
+     * 获取当前登录用户信息（不返回密码）。
+     */
     public Map<String, Object> current() {
         SysUser user = userMapper.selectById(AuthContext.userId());
         if (user == null) throw new BizException(401, "账号不存在");
@@ -143,6 +157,9 @@ public class UserService {
                 .eq("farmer_id", f.getId()));
     }
 
+    /**
+     * 修改本人密码，需先校验原密码。
+     */
     public void changePassword(PasswordReq req) {
         SysUser user = userMapper.selectById(AuthContext.userId());
         if (user == null) throw new BizException("账号不存在");
@@ -152,6 +169,9 @@ public class UserService {
         logService.record("个人中心", "修改登录密码", "PUT", null);
     }
 
+    /**
+     * 分页查询用户，返回前统一清空密码字段。
+     */
     public Page<SysUser> page(int pageNum, int pageSize, String role, String keyword, Integer status) {
         LambdaQueryWrapper<SysUser> q = new LambdaQueryWrapper<>();
         if (role != null && !role.isBlank()) q.eq(SysUser::getRole, role);
@@ -179,6 +199,9 @@ public class UserService {
         return m;
     }
 
+    /**
+     * 新增用户并按角色同步创建农户/核查员档案。
+     */
     @Transactional
     public SysUser create(UserSaveReq req) {
         if (req.getUsername() == null || req.getUsername().isBlank()) throw new BizException("请填写登录账号");
@@ -202,6 +225,9 @@ public class UserService {
         return user;
     }
 
+    /**
+     * 更新用户基础信息并同步档案。
+     */
     @Transactional
     public void update(Long id, UserSaveReq req) {
         SysUser user = userMapper.selectById(id);
@@ -246,6 +272,9 @@ public class UserService {
         }
     }
 
+    /**
+     * 管理员重置密码为默认值 123456。
+     */
     public void resetPassword(Long id) {
         SysUser user = userMapper.selectById(id);
         if (user == null) throw new BizException("账号不存在");
@@ -254,6 +283,9 @@ public class UserService {
         logService.record("用户管理", "重置账号密码 " + user.getUsername(), "PUT", null);
     }
 
+    /**
+     * 启用或禁用账号，禁止禁用当前登录账号。
+     */
     public void toggleStatus(Long id, Integer status) {
         SysUser user = userMapper.selectById(id);
         if (user == null) throw new BizException("账号不存在");
@@ -263,6 +295,9 @@ public class UserService {
         logService.record("用户管理", (status != null && status == 1 ? "启用" : "禁用") + "账号 " + user.getUsername(), "PUT", null);
     }
 
+    /**
+     * 删除用户：禁止删除当前账号，且系统至少保留一个管理员。
+     */
     @Transactional
     public void delete(Long id) {
         SysUser user = userMapper.selectById(id);

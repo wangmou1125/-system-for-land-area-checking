@@ -1,5 +1,8 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
-import { auth } from '../store/auth'
+/**
+ * 路由表与访问守卫：未登录跳转登录页，角色不匹配时回到工作台。
+ */
+import {createRouter, createWebHashHistory} from 'vue-router'
+import {auth} from '../store/auth'
 import MainLayout from '../layout/MainLayout.vue'
 
 const routes = [

@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 地块附件实体，对应 plot_attachment 表，保存权属与佐证材料。
+ */
 @Data
 @TableName("plot_attachment")
 public class PlotAttachment {

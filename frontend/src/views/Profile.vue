@@ -1,3 +1,4 @@
+<!-- 个人中心：资料维护与密码修改。 -->
 <template>
   <div class="page">
     <div class="page-header">

@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 地块变更留痕实体，对应 plot_change 表，保存变更前后的 JSON 快照。
+ */
 @Data
 @TableName("plot_change")
 public class PlotChange {

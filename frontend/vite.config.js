@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+/** Vite 配置：开发期把 /api、/uploads 代理到后端 8080，构建产物输出到后端 static 目录。 */
+import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({

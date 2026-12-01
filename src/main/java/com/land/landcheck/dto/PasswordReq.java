@@ -4,6 +4,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+/**
+ * 修改密码请求参数，包含原密码与新密码。
+ */
 @Data
 public class PasswordReq {
     @NotBlank(message = "请输入原密码")

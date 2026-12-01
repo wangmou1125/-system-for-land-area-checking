@@ -1,3 +1,4 @@
+<!-- 批量导入与核算：上传 GeoJSON、展示导入结果与批次记录。 -->
 <template>
   <div class="page">
     <div class="page-header">

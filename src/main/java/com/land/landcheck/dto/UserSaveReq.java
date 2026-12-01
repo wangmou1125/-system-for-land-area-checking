@@ -2,6 +2,9 @@ package com.land.landcheck.dto;
 
 import lombok.Data;
 
+/**
+ * 新增或编辑用户的请求参数，按角色附带档案字段。
+ */
 @Data
 public class UserSaveReq {
     private Long id;

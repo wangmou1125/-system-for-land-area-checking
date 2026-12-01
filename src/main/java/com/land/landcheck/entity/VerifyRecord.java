@@ -9,6 +9,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * 核查记录实体，对应 verify_record 表，保存实测面积、差值、差异率与结论。
+ */
 @Data
 @TableName("verify_record")
 public class VerifyRecord {

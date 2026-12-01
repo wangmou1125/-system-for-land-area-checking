@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 导入批次实体，对应 area_check_batch 表，记录一次 GeoJSON 导入的文件名、数量与异常统计。
+ */
 @Data
 @TableName("area_check_batch")
 public class AreaCheckBatch {

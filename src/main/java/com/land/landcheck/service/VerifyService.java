@@ -19,6 +19,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
+/**
+ * 核查业务服务。
+ *
+ * <p>负责核查任务的分页与状态流转（PENDING → PROCESSING → DONE），以及核查记录：
+ * 录入实测面积后重算差值与差异率、判定是否异常、回写地块状态并自动办结任务。
+ * 所有状态变化都会写入任务日志与系统操作日志，便于追溯。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class VerifyService {
@@ -31,6 +38,9 @@ public class VerifyService {
     private final ConfigService configService;
     private final LogService logService;
 
+    /**
+     * 分页查询核查任务，支持按状态、关键字与地块过滤，并补充地块与核查员信息。
+     */
     public Page<Map<String, Object>> taskPage(int pageNum, int pageSize, String status, String keyword, Long plotId) {
         LambdaQueryWrapper<VerifyTask> q = new LambdaQueryWrapper<>();
         LoginUser user = AuthContext.require();
@@ -79,6 +89,9 @@ public class VerifyService {
         return result;
     }
 
+    /**
+     * 创建核查任务：自动生成任务编号、默认 PENDING，并写入任务日志。
+     */
     @Transactional
     public VerifyTask createTask(VerifyTask task) {
         if (task.getPlotId() == null) throw new BizException("请选择核查地块");
@@ -99,6 +112,9 @@ public class VerifyService {
         return task;
     }
 
+    /**
+     * 更新任务状态；置为 DONE 时记录完成时间。
+     */
     @Transactional
     public void updateTaskStatus(Long id, String status) {
         VerifyTask task = taskMapper.selectById(id);
@@ -112,6 +128,9 @@ public class VerifyService {
         logService.record("核查任务", "更新任务状态 " + task.getTaskCode() + " -> " + statusLabel(status), "PUT", null);
     }
 
+    /**
+     * 查询任务流转日志，并补充操作人姓名。
+     */
     public List<Map<String, Object>> taskLogs(Long taskId) {
         List<VerifyTaskLog> logs = taskLogMapper.selectList(new LambdaQueryWrapper<VerifyTaskLog>().eq(VerifyTaskLog::getTaskId, taskId).orderByDesc(VerifyTaskLog::getId));
         List<Map<String, Object>> list = new ArrayList<>();
@@ -125,6 +144,9 @@ public class VerifyService {
         return list;
     }
 
+    /**
+     * 分页查询核查记录，支持关键字、异常标记和地块过滤。
+     */
     public Page<Map<String, Object>> recordPage(int pageNum, int pageSize, String keyword, Integer abnormal, Long plotId) {
         LambdaQueryWrapper<VerifyRecord> q = new LambdaQueryWrapper<>();
         if (plotId != null) q.eq(VerifyRecord::getPlotId, plotId);
@@ -166,6 +188,12 @@ public class VerifyService {
         return result;
     }
 
+    /**
+     * 提交核查结果。
+     *
+     * <p>校验实测面积后计算差值、差异率，按系统阈值判定异常；
+     * 同步更新地块的面积与状态，若关联任务则自动置为 DONE 并记录日志。</p>
+     */
     @Transactional
     public VerifyRecord createRecord(VerifyReq req) {
         if (req.getPlotId() == null) throw new BizException("请选择核查地块");

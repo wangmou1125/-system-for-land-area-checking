@@ -1,3 +1,4 @@
+<!-- 用户管理：账号、角色、状态与档案维护。 -->
 <template>
   <div class="page">
     <div class="page-header">

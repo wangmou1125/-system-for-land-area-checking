@@ -15,6 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 行政区划服务。
+ *
+ * <p>维护省/市/县/镇/村五级区划，提供树形结构、平铺列表与村级列表；
+ * 删除前会校验是否存在下级区划或关联地块。</p>
+ */
 @Service
 @RequiredArgsConstructor
 public class RegionService {
@@ -22,6 +28,9 @@ public class RegionService {
     private final PlotMapper plotMapper;
     private final LogService logService;
 
+    /**
+     * 构建区划树，按 sort、id 排序。
+     */
     public List<Map<String, Object>> tree() {
         List<Region> all = regionMapper.selectList(new LambdaQueryWrapper<Region>().orderByAsc(Region::getSort).orderByAsc(Region::getId));
         Map<Long, Map<String, Object>> nodes = new LinkedHashMap<>();
@@ -52,6 +61,9 @@ public class RegionService {
         return regionMapper.selectList(new LambdaQueryWrapper<Region>().orderByAsc(Region::getLevel).orderByAsc(Region::getSort));
     }
 
+    /**
+     * 新增或修改区划；未指定层级时按父级自动加一。
+     */
     public Region save(Region region) {
         if (region.getRegionName() == null || region.getRegionName().isBlank()) throw new BizException("请填写区划名称");
         if (region.getParentId() == null) region.setParentId(0L);
@@ -71,6 +83,9 @@ public class RegionService {
         return region;
     }
 
+    /**
+     * 删除区划：存在下级或关联地块时拒绝删除。
+     */
     public void delete(Long id) {
         if (regionMapper.selectCount(new LambdaQueryWrapper<Region>().eq(Region::getParentId, id)) > 0)
             throw new BizException("存在下级区划，不能删除");

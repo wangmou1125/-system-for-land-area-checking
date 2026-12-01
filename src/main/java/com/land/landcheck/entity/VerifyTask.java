@@ -8,6 +8,9 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * 核查任务实体，对应 verify_task 表，状态含 PENDING、PROCESSING、DONE。
+ */
 @Data
 @TableName("verify_task")
 public class VerifyTask {

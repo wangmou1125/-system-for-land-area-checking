@@ -1,4 +1,7 @@
-import { reactive } from 'vue'
+/**
+ * 登录态：token 与用户信息持久化到 localStorage，供路由守卫与页面复用。
+ */
+import {reactive} from 'vue'
 
 const savedUser = localStorage.getItem('lc_user')
 export const auth = reactive({

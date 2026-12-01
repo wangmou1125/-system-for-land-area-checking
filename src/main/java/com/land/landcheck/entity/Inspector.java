@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 核查员档案实体，对应 inspector 表，记录所属单位与职务。
+ */
 @Data
 @TableName("inspector")
 public class Inspector {

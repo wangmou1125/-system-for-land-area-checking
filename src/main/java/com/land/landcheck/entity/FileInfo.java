@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 上传文件实体，对应 file_info 表，记录存储名、原始名、路径与大小。
+ */
 @Data
 @TableName("file_info")
 public class FileInfo {

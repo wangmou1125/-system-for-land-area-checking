@@ -9,13 +9,38 @@ import com.land.landcheck.common.BizException;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 地块几何与面积计算工具。
+ *
+ * <p>系统内部统一用 GeoJSON（经纬度）保存地块边界，本类负责在 GeoJSON、
+ * 拐点坐标文本与球面面积之间转换，是所有面积口径的唯一来源。</p>
+ *
+ * <p>面积采用球面多边形公式：按纬度带对经度差积分，再乘地球半径平方，
+ * 最后除以 666.6667 换算为亩。在乡镇尺度上与投影面积误差通常小于 0.1%，
+ * 跨纬度大范围数据则应改用高斯-克吕格等投影面积。</p>
+ */
 public final class GeoUtil {
+
+    /**
+     * WGS84 长半轴（米）
+     */
     private static final double R = 6378137.0;
+
+    /** 1 亩 = 666.6667 平方米 */
     private static final double MU = 666.6666667;
 
     private GeoUtil() {
     }
 
+    /**
+     * 从 GeoJSON 几何对象解析外环拐点。
+     *
+     * <p>支持 Polygon 与 MultiPolygon，但 MultiPolygon 只取第一个面，
+     * 内环（洞）会被忽略，这是当前实现的已知限制。</p>
+     *
+     * @param geometry GeoJSON geometry 节点
+     * @return 已闭合的拐点数组，每个元素为 [经度, 纬度]
+     */
     public static List<double[]> parseRing(JsonNode geometry) {
         if (geometry == null || geometry.isNull()) throw new BizException("地块缺少几何数据");
         String type = geometry.path("type").asText();
@@ -36,6 +61,9 @@ public final class GeoUtil {
         return normalize(ring);
     }
 
+    /**
+     * 从 GeoJSON 字符串解析外环拐点，解析失败统一转换为业务异常。
+     */
     public static List<double[]> parseRing(String geomJson) {
         try {
             JsonNode node = new ObjectMapper().readTree(geomJson);
@@ -47,6 +75,12 @@ public final class GeoUtil {
         }
     }
 
+    /**
+     * 解析用户手工输入的拐点坐标文本。
+     *
+     * <p>支持中英文逗号/分号、空格与换行分隔，每行格式为“经度,纬度”；
+     * 自动去除首尾方括号并校验经纬度范围。</p>
+     */
     public static List<double[]> parseCoordText(String text) {
         if (text == null || text.isBlank()) throw new BizException("请填写拐点坐标");
         String cleaned = text.replace("；", ";").replace("，", ",").replace("；", ";");
@@ -68,6 +102,11 @@ public final class GeoUtil {
         return normalize(ring);
     }
 
+    /**
+     * 校验拐点数量并闭合多边形（首尾点相同）。
+     *
+     * <p>仅做闭合，不去重、不检查自相交，重复点或自相交面会原样保留。</p>
+     */
     private static List<double[]> normalize(List<double[]> ring) {
         if (ring.size() < 3) throw new BizException("地块至少需要 3 个拐点");
         double[] first = ring.get(0);
@@ -76,6 +115,15 @@ public final class GeoUtil {
         return ring;
     }
 
+    /**
+     * 计算球面多边形面积并换算为亩。
+     *
+     * <p>对每一段边累加 {@code Δλ·(2 + sinφ1 + sinφ2)}，再乘 R²/2；
+     * 取绝对值以兼容顺时针与逆时针两种点序。</p>
+     *
+     * @param ring 已闭合的拐点数组
+     * @return 面积（亩）
+     */
     public static double areaMu(List<double[]> ring) {
         double sum = 0;
         for (int i = 0; i < ring.size() - 1; i++) {
@@ -86,6 +134,11 @@ public final class GeoUtil {
         return Math.abs(sum * R * R / 2) / MU;
     }
 
+    /**
+     * 计算外接矩形中心点，用作地图定位。
+     *
+     * <p>注意这不是几何质心：凹多边形时中心点可能落在地块外部。</p>
+     */
     public static double[] center(List<double[]> ring) {
         double minX = 999, maxX = -999, minY = 999, maxY = -999;
         for (double[] p : ring) {
@@ -97,6 +150,9 @@ public final class GeoUtil {
         return new double[]{(minX + maxX) / 2, (minY + maxY) / 2};
     }
 
+    /**
+     * 把拐点数组序列化为 GeoJSON Polygon 字符串（始终输出单外环）。
+     */
     public static String toGeoJson(List<double[]> ring) {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode geometry = mapper.createObjectNode();
@@ -114,6 +170,9 @@ public final class GeoUtil {
         return geometry.toString();
     }
 
+    /**
+     * 把拐点数组格式化为“经度,纬度”多行文本，保留 8 位小数，便于人工核对。
+     */
     public static String ringToText(List<double[]> ring) {
         StringBuilder sb = new StringBuilder();
         for (double[] p : ring) {

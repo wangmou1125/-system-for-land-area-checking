@@ -7,6 +7,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 异议工单实体，对应 feedback_ticket 表，状态含待处理、处理中、已完成与已驳回。
+ */
 @Data
 @TableName("feedback_ticket")
 public class FeedbackTicket {

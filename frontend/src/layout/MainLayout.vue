@@ -1,3 +1,4 @@
+<!-- 主布局：左侧角色菜单、顶部面包屑与用户操作区。 -->
 <template>
   <div class="layout">
     <aside class="sidebar" :class="{ collapsed }">

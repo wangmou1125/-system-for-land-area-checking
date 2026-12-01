@@ -1,3 +1,4 @@
+<!-- 异议反馈弹窗：选择地块、填写问题与上传图片。 -->
 <template>
   <el-dialog v-model="visible" title="提交异议反馈" width="600px" :destroy-on-close="true">
     <el-alert type="info" :closable="false" show-icon style="margin-bottom:16px"

@@ -2,8 +2,8 @@ package com.land.landcheck.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.land.landcheck.common.Result;
 import com.land.landcheck.common.RequireRole;
+import com.land.landcheck.common.Result;
 import com.land.landcheck.entity.Plot;
 import com.land.landcheck.entity.PlotChange;
 import com.land.landcheck.entity.SysUser;
@@ -11,10 +11,16 @@ import com.land.landcheck.mapper.PlotChangeMapper;
 import com.land.landcheck.mapper.PlotMapper;
 import com.land.landcheck.mapper.SysUserMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.*;
 
+/**
+ * 地块变更留痕查询接口，记录面积、权属、几何等变更前后的快照与操作人。
+ */
 @RestController
 @RequestMapping("/api/changes")
 @RequiredArgsConstructor
