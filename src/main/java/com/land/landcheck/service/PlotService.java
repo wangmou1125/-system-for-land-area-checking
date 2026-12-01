@@ -1,0 +1,458 @@
+package com.land.landcheck.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.land.landcheck.common.AuthContext;
+import com.land.landcheck.common.BizException;
+import com.land.landcheck.common.LoginUser;
+import com.land.landcheck.dto.PlotSaveReq;
+import com.land.landcheck.entity.*;
+import com.land.landcheck.mapper.*;
+import com.land.landcheck.util.CodeUtil;
+import com.land.landcheck.util.GeoUtil;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class PlotService {
+    private final PlotMapper plotMapper;
+    private final PlotVertexMapper vertexMapper;
+    private final PlotAttachmentMapper attachmentMapper;
+    private final PlotChangeMapper changeMapper;
+    private final FarmerMapper farmerMapper;
+    private final RegionMapper regionMapper;
+    private final VerifyRecordMapper recordMapper;
+    private final InspectorMapper inspectorMapper;
+    private final FileInfoMapper fileInfoMapper;
+    private final AreaCheckBatchMapper batchMapper;
+    private final FileService fileService;
+    private final ConfigService configService;
+    private final LogService logService;
+    private final OverlapService overlapService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public Page<Plot> page(int pageNum, int pageSize, String keyword, String village, String landType, String areaStatus) {
+        LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
+        LoginUser user = AuthContext.require();
+        if ("FARMER".equals(user.getRole())) {
+            q.eq(Plot::getFarmerId, user.getFarmerId());
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            q.and(w -> w.like(Plot::getPlotCode, keyword).or().like(Plot::getOwnerName, keyword).or().like(Plot::getOwnerPhone, keyword));
+        }
+        if (village != null && !village.isBlank()) q.eq(Plot::getVillageGroup, village);
+        if (landType != null && !landType.isBlank()) q.eq(Plot::getLandType, landType);
+        if (areaStatus != null && !areaStatus.isBlank()) q.eq(Plot::getAreaStatus, areaStatus);
+        q.orderByDesc(Plot::getId);
+        return plotMapper.selectPage(new Page<>(pageNum, pageSize), q);
+    }
+
+    public List<Map<String, Object>> mapData() {
+        LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
+        LoginUser user = AuthContext.require();
+        if ("FARMER".equals(user.getRole())) q.eq(Plot::getFarmerId, user.getFarmerId());
+        List<Plot> plots = plotMapper.selectList(q);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Plot p : plots) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.getId());
+            m.put("plotCode", p.getPlotCode());
+            m.put("ownerName", p.getOwnerName());
+            m.put("ownerPhone", p.getOwnerPhone());
+            m.put("villageGroup", p.getVillageGroup());
+            m.put("landType", p.getLandType());
+            m.put("confirmArea", p.getConfirmArea());
+            m.put("measuredArea", p.getMeasuredArea());
+            m.put("diffArea", p.getDiffArea());
+            m.put("diffRate", p.getDiffRate());
+            m.put("areaStatus", p.getAreaStatus());
+            m.put("overlapFlag", p.getOverlapFlag());
+            m.put("overlapInfo", p.getOverlapInfo());
+            m.put("farmerId", p.getFarmerId());
+            m.put("address", p.getAddress());
+            try {
+                m.put("geometry", objectMapper.readTree(p.getGeom()));
+            } catch (Exception ignored) {
+            }
+            result.add(m);
+        }
+        return result;
+    }
+
+    public Map<String, Object> detail(Long id) {
+        Plot plot = requirePlot(id);
+        checkAccess(plot);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("plot", plot);
+        m.put("geometry", readGeom(plot.getGeom()));
+        m.put("vertices", vertexMapper.selectList(new LambdaQueryWrapper<PlotVertex>().eq(PlotVertex::getPlotId, id).orderByAsc(PlotVertex::getSeq)));
+        List<PlotAttachment> attachments = attachmentMapper.selectList(new LambdaQueryWrapper<PlotAttachment>().eq(PlotAttachment::getPlotId, id).orderByDesc(PlotAttachment::getId));
+        m.put("attachments", attachments);
+        List<VerifyRecord> records = recordMapper.selectList(new LambdaQueryWrapper<VerifyRecord>().eq(VerifyRecord::getPlotId, id).orderByDesc(VerifyRecord::getVerifyDate));
+        List<Map<String, Object>> recordVos = new ArrayList<>();
+        for (VerifyRecord r : records) {
+            Map<String, Object> rm = new HashMap<>();
+            rm.put("record", r);
+            if (r.getInspectorId() != null) {
+                Inspector ins = inspectorMapper.selectById(r.getInspectorId());
+                rm.put("inspectorName", ins == null ? "" : ins.getInspectorName());
+            }
+            recordVos.add(rm);
+        }
+        m.put("records", recordVos);
+        m.put("changes", changeMapper.selectList(new LambdaQueryWrapper<PlotChange>().eq(PlotChange::getPlotId, id).orderByDesc(PlotChange::getId)));
+        if (plot.getFarmerId() != null) m.put("farmer", farmerMapper.selectById(plot.getFarmerId()));
+        return m;
+    }
+
+    @Transactional
+    public Plot save(PlotSaveReq req) {
+        if (req.getId() != null) {
+            Plot old = requirePlot(req.getId());
+            checkAccess(old);
+            return updatePlot(old, req);
+        }
+        if (req.getPlotCode() == null || req.getPlotCode().isBlank()) req.setPlotCode("GD" + System.currentTimeMillis());
+        if (plotMapper.selectCount(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, req.getPlotCode())) > 0)
+            throw new BizException("地块编号已存在");
+        List<double[]> ring = GeoUtil.parseCoordText(req.getCoords());
+        return insertPlot(req, ring, req.getPlotCode());
+    }
+
+    private Plot updatePlot(Plot old, PlotSaveReq req) {
+        List<double[]> ring = req.getCoords() == null || req.getCoords().isBlank() ? GeoUtil.parseRing(old.getGeom()) : GeoUtil.parseCoordText(req.getCoords());
+        String code = req.getPlotCode() == null || req.getPlotCode().isBlank() ? old.getPlotCode() : req.getPlotCode();
+        if (!code.equals(old.getPlotCode()) && plotMapper.selectCount(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, code)) > 0)
+            throw new BizException("地块编号已存在");
+        String before = snapshot(old);
+
+        applyBase(old, req, ring, code, req.getChangeReason());
+        plotMapper.updateById(old);
+        replaceVertices(old.getId(), ring);
+        String after = snapshot(old);
+        if (!before.equals(after)) {
+            PlotChange change = new PlotChange();
+            change.setPlotId(old.getId());
+            change.setChangeType(req.getCoords() != null && !req.getCoords().isBlank() ? "GEOM" : "AREA");
+            change.setBeforeData(before);
+            change.setAfterData(after);
+            change.setReason(req.getChangeReason() == null || req.getChangeReason().isBlank() ? "编辑地块信息" : req.getChangeReason());
+            change.setOperatorId(AuthContext.userId());
+            change.setChangeTime(LocalDateTime.now());
+            changeMapper.insert(change);
+        }
+        logService.record("地块管理", "编辑地块 " + old.getPlotCode(), "PUT", null);
+        return old;
+    }
+
+    private Plot insertPlot(PlotSaveReq req, List<double[]> ring, String code) {
+        Plot plot = new Plot();
+        plot.setIsDeleted(0);
+        applyBase(plot, req, ring, code, req.getChangeReason());
+        plotMapper.insert(plot);
+        replaceVertices(plot.getId(), ring);
+        logService.record("地块管理", "新增地块 " + code, "POST", null);
+        return plot;
+    }
+
+    private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason) {
+        double computed = round4(GeoUtil.areaMu(ring));
+        double[] center = GeoUtil.center(ring);
+        BigDecimal measured = BigDecimal.valueOf(computed);
+        BigDecimal confirm = req.getConfirmArea() != null && req.getConfirmArea().compareTo(BigDecimal.ZERO) > 0
+                ? req.getConfirmArea().setScale(4, RoundingMode.HALF_UP) : measured;
+        BigDecimal diff = measured.subtract(confirm).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal rate = confirm.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO
+                : diff.multiply(BigDecimal.valueOf(100)).divide(confirm, 2, RoundingMode.HALF_UP);
+        boolean abnormal = rate.abs().compareTo(BigDecimal.valueOf(configService.threshold())) > 0;
+
+        plot.setPlotCode(code);
+        plot.setVillageGroup(req.getVillageGroup());
+        plot.setLandType(req.getLandType() == null || req.getLandType().isBlank() ? "旱地" : req.getLandType());
+        plot.setOwnerName(req.getOwnerName());
+        plot.setOwnerPhone(req.getOwnerPhone());
+        plot.setFarmerId(req.getFarmerId());
+        if (req.getFarmerId() != null) {
+            Farmer f = farmerMapper.selectById(req.getFarmerId());
+            if (f != null) {
+                plot.setOwnerName(f.getFarmerName());
+                plot.setOwnerPhone(f.getPhone());
+                if (req.getVillageGroup() == null || req.getVillageGroup().isBlank()) plot.setVillageGroup(f.getVillageGroup());
+                if (plot.getRegionId() == null) plot.setRegionId(f.getRegionId());
+            }
+        }
+        if (plot.getRegionId() == null && plot.getVillageGroup() != null) plot.setRegionId(resolveVillage(plot.getVillageGroup()));
+        plot.setConfirmArea(confirm);
+        plot.setMeasuredArea(measured);
+        plot.setDiffArea(diff);
+        plot.setDiffRate(rate);
+        plot.setAreaStatus(abnormal ? "ABNORMAL" : "NORMAL");
+        plot.setGeom(GeoUtil.toGeoJson(ring));
+        plot.setCenterLng(BigDecimal.valueOf(center[0]).setScale(8, RoundingMode.HALF_UP));
+        plot.setCenterLat(BigDecimal.valueOf(center[1]).setScale(8, RoundingMode.HALF_UP));
+        plot.setAddress(req.getAddress() == null || req.getAddress().isBlank()
+                ? "辽宁省阜新市阜新蒙古族自治县太平镇" + (plot.getVillageGroup() == null ? "" : plot.getVillageGroup())
+                : req.getAddress());
+        if (req.getRemark() != null) plot.setRemark(req.getRemark());
+    }
+
+    private Long resolveVillage(String villageGroup) {
+        List<Region> villages = regionMapper.selectList(new LambdaQueryWrapper<Region>().eq(Region::getLevel, 5));
+        return villages.stream().filter(v -> villageGroup.startsWith(v.getRegionName())).map(Region::getId).findFirst().orElse(null);
+    }
+
+    private void replaceVertices(Long plotId, List<double[]> ring) {
+        vertexMapper.delete(new LambdaQueryWrapper<PlotVertex>().eq(PlotVertex::getPlotId, plotId));
+        int seq = 1;
+        for (double[] p : ring) {
+            PlotVertex v = new PlotVertex();
+            v.setPlotId(plotId);
+            v.setSeq(seq++);
+            v.setLng(BigDecimal.valueOf(p[0]));
+            v.setLat(BigDecimal.valueOf(p[1]));
+            vertexMapper.insert(v);
+        }
+    }
+
+    private String snapshot(Plot p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("plotCode", p.getPlotCode());
+        m.put("villageGroup", p.getVillageGroup());
+        m.put("ownerName", p.getOwnerName());
+        m.put("ownerPhone", p.getOwnerPhone());
+        m.put("landType", p.getLandType());
+        m.put("confirmArea", p.getConfirmArea());
+        m.put("measuredArea", p.getMeasuredArea());
+        m.put("geom", p.getGeom());
+        try {
+            return objectMapper.writeValueAsString(m);
+        } catch (Exception e) {
+            return String.valueOf(m);
+        }
+    }
+
+    @Transactional
+    public Map<String, Object> importGeoJson(MultipartFile file) {
+        if (file == null || file.isEmpty()) throw new BizException("请选择 GeoJSON 文件");
+        String name = file.getOriginalFilename() == null ? "land.geojson" : file.getOriginalFilename();
+        JsonNode root;
+        try (InputStream in = file.getInputStream()) {
+            root = objectMapper.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            throw new BizException("GeoJSON 文件解析失败，请检查文件格式");
+        }
+        JsonNode features = root.isArray() ? root : root.path("features");
+        if (!features.isArray() || features.isEmpty()) throw new BizException("文件中未找到地块要素");
+        int inserted = 0, updated = 0, abnormal = 0, skipped = 0;
+        Set<String> usedCodes = new HashSet<>();
+        List<Map<String, Object>> details = new ArrayList<>();
+        for (JsonNode feature : features) {
+            JsonNode props = feature.path("properties");
+            JsonNode geometry = feature.path("geometry");
+            try {
+                List<double[]> ring = GeoUtil.parseRing(geometry);
+                String baseCode = text(props, "plot_id");
+                if (baseCode.isBlank()) baseCode = text(props, "plotCode");
+                if (baseCode.isBlank()) baseCode = text(props, "code");
+                if (baseCode.isBlank()) baseCode = "GD" + (details.size() + 1);
+                String code = baseCode;
+                int n = 1;
+                while (usedCodes.contains(code)) code = baseCode + "-" + (++n);
+                usedCodes.add(code);
+
+                String owner = text(props, "owner_name");
+                if (owner.isBlank()) owner = text(props, "ownerName");
+                String group = text(props, "village_group");
+                if (group.isBlank()) group = text(props, "villageGroup");
+                String landType = text(props, "land_type");
+                if (landType.isBlank()) landType = "旱地";
+                BigDecimal confirm = null;
+                String areaText = text(props, "confirm_area");
+                if (!areaText.isBlank()) {
+                    try {
+                        confirm = new BigDecimal(areaText);
+                    } catch (Exception ignored) {
+                    }
+                }
+                Farmer farmer = null;
+                if (!owner.isBlank()) {
+                    farmer = farmerMapper.selectOne(new LambdaQueryWrapper<Farmer>().eq(Farmer::getFarmerName, owner).last("limit 1"));
+                    if (farmer == null) {
+                        farmer = new Farmer();
+                        farmer.setFarmerName(owner);
+                        farmer.setPhone("139" + String.format("%08d", Math.abs((owner + code).hashCode()) % 100000000));
+                        farmer.setVillageGroup(group);
+                        farmer.setRegionId(group.isBlank() ? null : resolveVillage(group));
+                        farmer.setAddress("辽宁省阜新市阜新蒙古族自治县太平镇" + group);
+                        farmerMapper.insert(farmer);
+                    }
+                }
+
+                Plot existing = plotMapper.selectOne(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, code).last("limit 1"));
+                Plot plot = existing == null ? new Plot() : existing;
+                plot.setPlotCode(code);
+                plot.setOwnerName(owner.isBlank() ? null : owner);
+                plot.setOwnerPhone(farmer == null ? null : farmer.getPhone());
+                plot.setFarmerId(farmer == null ? null : farmer.getId());
+                plot.setVillageGroup(group);
+                plot.setLandType(landType);
+                plot.setRegionId(group.isBlank() ? null : resolveVillage(group));
+                plot.setConfirmArea(confirm);
+                String remark = text(props, "fid").isBlank() ? null : text(props, "fid") + " 号图斑";
+                plot.setRemark(remark);
+                plot.setIsDeleted(0);
+                applyBase(plot, toReq(plot), ring, code, "GeoJSON 批量导入");
+                if (existing == null) {
+                    plotMapper.insert(plot);
+                    inserted++;
+                } else {
+                    plotMapper.updateById(plot);
+                    updated++;
+                }
+                replaceVertices(plot.getId(), ring);
+                if ("ABNORMAL".equals(plot.getAreaStatus())) abnormal++;
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("code", code);
+                d.put("ownerName", plot.getOwnerName());
+                d.put("area", plot.getMeasuredArea());
+                d.put("status", plot.getAreaStatus());
+                details.add(d);
+            } catch (Exception e) {
+                skipped++;
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("code", text(props, "plot_id"));
+                d.put("error", e.getMessage());
+                details.add(d);
+            }
+        }
+
+        AreaCheckBatch batch = new AreaCheckBatch();
+        batch.setBatchCode(CodeUtil.next("B"));
+        batch.setBatchName(name);
+        batch.setPlotCount(inserted + updated);
+        batch.setAbnormalCount(abnormal);
+        batch.setImporterId(AuthContext.userId());
+        batch.setImportTime(LocalDateTime.now());
+        List<Map<String, Object>> overlaps = overlapService.detect();
+        batch.setRemark("新增 " + inserted + " 个，更新 " + updated + " 个，异常 " + abnormal + " 个，跳过 " + skipped + " 个，重叠冲突 " + overlaps.size() + " 组");
+        batchMapper.insert(batch);
+        logService.record("面积核查", "批量导入地块 " + name, "POST", batch.getRemark());
+        return new LinkedHashMap<>(Map.of(
+                "batch", batch,
+                "inserted", inserted,
+                "updated", updated,
+                "abnormal", abnormal,
+                "skipped", skipped,
+                "total", details.size(),
+                "details", details
+        ));
+    }
+
+    private PlotSaveReq toReq(Plot plot) {
+        PlotSaveReq req = new PlotSaveReq();
+        req.setOwnerName(plot.getOwnerName());
+        req.setOwnerPhone(plot.getOwnerPhone());
+        req.setFarmerId(plot.getFarmerId());
+        req.setVillageGroup(plot.getVillageGroup());
+        req.setLandType(plot.getLandType());
+        req.setConfirmArea(plot.getConfirmArea());
+        return req;
+    }
+
+    private String text(JsonNode props, String key) {
+        JsonNode node = props.get(key);
+        return node == null || node.isNull() ? "" : node.asText();
+    }
+
+    public List<String> villages() {
+        return plotMapper.selectList(new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0).select(Plot::getVillageGroup))
+                .stream().map(Plot::getVillageGroup).filter(Objects::nonNull).distinct().sorted().collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void recalc(Long id) {
+        Plot plot = requirePlot(id);
+        List<double[]> ring = GeoUtil.parseRing(plot.getGeom());
+        PlotSaveReq req = toReq(plot);
+        applyBase(plot, req, ring, plot.getPlotCode(), "重新核算面积");
+        plotMapper.updateById(plot);
+        logService.record("面积核算", "重新核算地块 " + plot.getPlotCode(), "POST", null);
+    }
+
+    public void delete(Long id) {
+        Plot plot = requirePlot(id);
+        plot.setIsDeleted(1);
+        plotMapper.updateById(plot);
+        logService.record("地块管理", "删除地块 " + plot.getPlotCode(), "DELETE", null);
+    }
+
+    public List<PlotAttachment> attachments(Long plotId) {
+        checkAccess(requirePlot(plotId));
+        return attachmentMapper.selectList(new LambdaQueryWrapper<PlotAttachment>().eq(PlotAttachment::getPlotId, plotId).orderByDesc(PlotAttachment::getId));
+    }
+
+    @Transactional
+    public PlotAttachment addAttachment(Long plotId, MultipartFile file, String type, String remark) {
+        checkAccess(requirePlot(plotId));
+        FileInfo info = fileService.upload(file, "PLOT", plotId);
+        PlotAttachment a = new PlotAttachment();
+        a.setPlotId(plotId);
+        a.setFileName(info.getFileName());
+        a.setOriginalName(info.getOriginalName());
+        a.setFileType(type == null || type.isBlank() ? "权属材料" : type);
+        a.setFilePath(info.getFilePath());
+        a.setFileSize(info.getFileSize());
+        a.setUploaderId(AuthContext.userId());
+        a.setUploadTime(LocalDateTime.now());
+        a.setRemark(remark);
+        attachmentMapper.insert(a);
+        logService.record("地块管理", "上传地块佐证材料", "POST", info.getOriginalName());
+        return a;
+    }
+
+    public void deleteAttachment(Long id) {
+        PlotAttachment a = attachmentMapper.selectById(id);
+        if (a == null) throw new BizException("附件不存在");
+        checkAccess(requirePlot(a.getPlotId()));
+        fileService.deleteQuietly(a.getFilePath());
+        fileInfoMapper.delete(new LambdaQueryWrapper<FileInfo>().eq(FileInfo::getFilePath, a.getFilePath()));
+        attachmentMapper.deleteById(id);
+    }
+
+    public Plot requirePlot(Long id) {
+        Plot plot = plotMapper.selectById(id);
+        if (plot == null || (plot.getIsDeleted() != null && plot.getIsDeleted() == 1)) throw new BizException("地块不存在");
+        return plot;
+    }
+
+    private void checkAccess(Plot plot) {
+        LoginUser user = AuthContext.require();
+        if ("FARMER".equals(user.getRole()) && !Objects.equals(plot.getFarmerId(), user.getFarmerId()))
+            throw new BizException(403, "无权查看该地块");
+    }
+
+    private JsonNode readGeom(String geom) {
+        try {
+            return objectMapper.readTree(geom);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private double round4(double v) {
+        return BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP).doubleValue();
+    }
+}

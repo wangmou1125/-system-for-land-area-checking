@@ -1,0 +1,59 @@
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### 前端 / Node ###
+frontend/node_modules/
+tools/node_modules/
+node_modules/
+frontend/.vite/
+frontend/dist/
+
+### 前端构建产物（由 npm run build 生成，后端打包前再构建） ###
+src/main/resources/static/
+
+### 运行时上传文件（保留演示材料） ###
+uploads/*
+!uploads/sample/
+
+### 本地配置 / 日志 ###
+*.log
+logs/
+.env
+.env.*
+!.env.example
+
+### 操作系统 ###
+Thumbs.db
+Desktop.ini
+.DS_Store
