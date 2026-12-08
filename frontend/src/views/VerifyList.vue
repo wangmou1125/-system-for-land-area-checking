@@ -7,6 +7,7 @@
         <div class="page-sub">实测面积与确权面积比对结果、异常判定与核查结论留档</div>
       </div>
       <div class="page-actions">
+        <el-button :icon="Download" :loading="exporting" @click="exportLedger">导出台账</el-button>
         <el-button type="primary" :icon="Plus" @click="openPicker">新增核查记录</el-button>
       </div>
     </div>
@@ -136,7 +137,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { DataAnalysis, DocumentChecked, Plus, RefreshLeft, Search, WarningFilled } from '@element-plus/icons-vue'
+import { DataAnalysis, DocumentChecked, Download, Plus, RefreshLeft, Search, WarningFilled } from '@element-plus/icons-vue'
 import { api } from '../api'
 import { areaStatus, dateOnly, num, rate, rateClass } from '../utils/format'
 import VerifyDialog from '../components/VerifyDialog.vue'
@@ -147,6 +148,7 @@ const rows = ref([])
 const total = ref(0)
 const abnormalTotal = ref(0)
 const threshold = ref(3)
+const exporting = ref(false)
 const query = reactive({ pageNum: 1, pageSize: 10, keyword: '', abnormal: null })
 
 const pickerOpen = ref(false)
@@ -160,6 +162,65 @@ const drawerPlotId = ref(null)
 
 function statusMeta(s) {
   return areaStatus[s] || areaStatus.UNMEASURED
+}
+
+async function exportLedger() {
+  exporting.value = true
+  try {
+    const data = await api.exportLedger({
+      keyword: query.keyword || undefined,
+      abnormal: query.abnormal ?? undefined
+    })
+    const rows = data?.rows || []
+    if (!rows.length) {
+      ElMessage.warning('没有可导出的核查记录')
+      return
+    }
+    const mod = await import('xlsx')
+    const XLSX = mod.default || mod
+    const detail = rows.map((r) => ({
+      '地块编号': r.plotCode,
+      '权属人': r.ownerName,
+      '村组': r.villageGroup,
+      '地类': r.landType,
+      '确权面积(亩)': r.confirmArea,
+      '实测面积(亩)': r.measuredArea,
+      '面积差(亩)': r.diffArea,
+      '差异率(%)': r.diffRate,
+      '核查结论': r.isAbnormal,
+      '核查人': r.inspectorName,
+      '核查日期': r.verifyDate,
+      '结论说明': r.conclusion
+    }))
+    const ws = XLSX.utils.json_to_sheet(detail)
+    ws['!cols'] = [
+      { wch: 14 }, { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 14 },
+      { wch: 13 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 36 }
+    ]
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '核查台账')
+    const s = data.summary || {}
+    const summary = XLSX.utils.aoa_to_sheet([
+      ['项目', '值'],
+      ['导出时间', data.generatedAt || new Date().toLocaleString()],
+      ['筛选条件', data.filters || '全部'],
+      ['核查记录数', s.recordCount ?? 0],
+      ['异常记录数', s.abnormalCount ?? 0],
+      ['涉及地块数', s.plotCount ?? 0],
+      ['确权面积合计(亩)', s.totalConfirmArea ?? 0],
+      ['实测面积合计(亩)', s.totalMeasuredArea ?? 0],
+      ['平均差异率(%)', s.avgDiffRate ?? 0]
+    ])
+    summary['!cols'] = [{ wch: 22 }, { wch: 48 }]
+    XLSX.utils.book_append_sheet(wb, summary, '汇总')
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    XLSX.writeFile(wb, `耕地核查台账_${stamp}.xlsx`)
+    ElMessage.success(`已导出 ${rows.length} 条核查记录`)
+  } catch (e) {
+    ElMessage.error(e.message || '导出失败')
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function load() {

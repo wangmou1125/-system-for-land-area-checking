@@ -25,6 +25,7 @@
         <el-checkbox v-model="filters.onlyOverlap" size="small" @change="render">仅看重叠</el-checkbox>
       </div>
       <div class="tb-actions">
+        <el-button v-if="isStaff" size="small" :icon="Document" :loading="reporting" @click="printReport">核查报告</el-button>
         <el-button v-if="isStaff" size="small" :loading="detecting" @click="doDetect">重叠检测</el-button>
         <el-button size="small" :icon="Refresh" circle @click="load" />
       </div>
@@ -68,7 +69,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Document, Refresh, Search } from '@element-plus/icons-vue'
 import L from 'leaflet'
 import { api } from '../api'
 import { isAdmin, isFarmer, isInspector } from '../store/auth'
@@ -83,6 +84,7 @@ const isStaff = computed(() => isAdmin() || isInspector())
 const mapEl = ref(null)
 const loading = ref(false)
 const detecting = ref(false)
+const reporting = ref(false)
 const allPlots = ref([])
 const villages = ref([])
 const filters = reactive({ status: 'ALL', village: '', keyword: '', onlyOverlap: false })
@@ -260,6 +262,96 @@ async function load() {
     }
   } finally {
     loading.value = false
+  }
+}
+
+/**
+ * 生成村级核查报告：抓取当前地图视口，拼装 A4 打印页，浏览器可直接另存为 PDF。
+ */
+function escapeHtml(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function reportHtml(data, image) {
+  const d = data || {}
+  const overview = [
+    ['地块总数', d.plotCount ?? 0],
+    ['确权面积合计(亩)', d.totalConfirmArea ?? 0],
+    ['实测面积合计(亩)', d.totalMeasuredArea ?? 0],
+    ['面积一致 / 异常 / 待实测', `${d.normalCount ?? 0} / ${d.abnormalCount ?? 0} / ${d.unmeasuredCount ?? 0}`],
+    ['重叠冲突地块', d.overlapCount ?? 0],
+    ['核查记录 / 异常记录', `${d.recordCount ?? 0} / ${d.abnormalRecordCount ?? 0}`]
+  ].map(([k, v]) => '<tr><th>' + escapeHtml(k) + '</th><td>' + escapeHtml(v) + '</td></tr>').join('')
+  const top = (d.topAbnormal || []).map((p) => '<tr><td>' + escapeHtml(p.plotCode) + '</td><td>'
+    + escapeHtml(p.ownerName) + '</td><td>' + escapeHtml(p.villageGroup) + '</td><td>'
+    + escapeHtml(p.confirmArea) + '</td><td>' + escapeHtml(p.measuredArea) + '</td><td>'
+    + escapeHtml(p.diffRate) + '%</td></tr>').join('')
+  return [
+    '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>耕地确权核查报告</title>',
+    '<style>',
+    '@page{size:A4;margin:12mm}',
+    'body{font-family:"SimSun","Microsoft YaHei",serif;color:#1f2d24;margin:0}',
+    'h1{font-size:22px;text-align:center;margin:0 0 6px}',
+    '.sub{text-align:center;color:#666;font-size:12px;margin-bottom:18px}',
+    'h2{font-size:15px;border-left:4px solid #2f7a4d;padding-left:8px;margin:18px 0 8px}',
+    'table{width:100%;border-collapse:collapse;font-size:12px}',
+    'th,td{border:1px solid #999;padding:5px 8px;text-align:left}',
+    'th{background:#eef5f0;width:34%}',
+    'img{width:100%;border:1px solid #999;margin-top:6px}',
+    '.note{color:#888;font-size:11px;margin-top:4px}',
+    '.sign{margin-top:28px;text-align:right;font-size:12px;line-height:2}',
+    '</style></head><body>',
+    '<h1>耕地确权核查报告</h1>',
+    '<div class="sub">' + escapeHtml(d.village || '全部村组') + ' · 生成时间 ' + escapeHtml(d.generatedAt || '') + '</div>',
+    '<h2>一、核查概况</h2><table>' + overview + '</table>',
+    '<h2>二、重点异常地块</h2>',
+    top
+      ? '<table><tr><th>地块编号</th><th>权属人</th><th>村组</th><th>确权(亩)</th><th>实测(亩)</th><th>差异率</th></tr>' + top + '</table>'
+      : '<p class="note">本村组暂无面积异常地块。</p>',
+    '<h2>三、核查地图</h2>',
+    '<img src="' + image + '" alt="核查地图">',
+    '<div class="note">注：地图为当前视口截图，仅用于报告示意。</div>',
+    '<div class="sign">核查单位：____________________<br>核查人：____________________<br>日期：______年____月____日</div>',
+    '</body></html>'
+  ].join('')
+}
+
+async function printReport() {
+  if (!map || !mapEl.value) return
+  // 先打开窗口，避免 await 之后被浏览器拦截
+  const win = window.open('', '_blank')
+  if (!win) {
+    ElMessage.warning('浏览器拦截了报告窗口，请允许弹窗后重试')
+    return
+  }
+  win.document.write('<p style="font-family:sans-serif;padding:24px">正在生成核查报告，请稍候…</p>')
+  reporting.value = true
+  try {
+    const [data, mod] = await Promise.all([
+      api.villageReport({ village: filters.village || undefined }),
+      import('html2canvas')
+    ])
+    const html2canvas = mod.default || mod
+    const canvas = await html2canvas(mapEl.value, {
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      scale: 1,
+      logging: false
+    })
+    const image = canvas.toDataURL('image/png')
+    win.document.open()
+    win.document.write(reportHtml(data, image))
+    win.document.close()
+    setTimeout(() => { win.focus(); win.print() }, 700)
+  } catch (e) {
+    win.close()
+    ElMessage.error(e.message || '生成报告失败')
+  } finally {
+    reporting.value = false
   }
 }
 

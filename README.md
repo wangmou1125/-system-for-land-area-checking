@@ -29,6 +29,7 @@
 | 批量导入与核算 | 上传 GeoJSON，自动解析拐点、核算面积、建立农户档案、按地块编号去重更新、导入后自动执行重叠检测，并记录导入批次 |
 | 核查任务 | 任务创建、指派核查员、状态流转（PENDING / PROCESSING / DONE）、任务日志 |
 | 核查记录 | 录入实测面积，系统重算差值/差异率、判定是否异常、回写地块状态并自动办结任务 |
+| 台账导出 | 按筛选条件导出核查台账 Excel（含汇总页）；按村组生成核查报告（统计表 + 地图截图，浏览器打印/另存 PDF） |
 | 异议反馈 | 农户提交异议工单（可附图），核查员/管理员回复与办结，工单状态全程可查 |
 | 变更留痕 | 记录面积、权属、几何等变更前后的数据、原因、操作人与时间 |
 | 通知公告 | 管理员发布/编辑/删除公告，登录页与系统内展示 |
@@ -348,6 +349,7 @@ docker compose up -d --build
 | 重叠 | `GET /api/plots/overlaps`、`POST /api/plots/detect-overlaps` | 只读查询已标记冲突 / 执行 JTS 重叠检测 |
 | 任务 | `GET/POST /api/tasks`、`GET /api/tasks/{id}`、`PUT /api/tasks/{id}/status`、`GET /api/tasks/{id}/logs` | 任务与流转日志 |
 | 核查 | `GET/POST /api/verify-records` | 核查记录查询与提交 |
+| 导出 | `GET /api/export/ledger`、`GET /api/export/village-report` | 核查台账数据、村级报告统计（写审计日志） |
 | 反馈 | `GET/POST /api/feedback`、`GET /api/feedback/{id}`、`POST /api/feedback/{id}/reply`、`PUT /api/feedback/{id}/handle` | 异议工单 |
 | 变更 | `GET /api/changes` | 变更留痕分页 |
 | 导入批次 | `GET /api/batches` | 批量导入记录 |

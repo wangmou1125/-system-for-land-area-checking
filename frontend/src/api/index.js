@@ -131,6 +131,8 @@ export const api = {
   dictItemDelete: (id) => http.delete(`/dicts/items/${id}`),
 
   batches: (params) => http.get('/batches', { params }),
+  exportLedger: (params) => http.get('/export/ledger', { params }),
+  villageReport: (params) => http.get('/export/village-report', { params }),
 
   landTypes: () => http.get('/common/land-types'),
   commonConfigs: () => http.get('/common/configs'),
