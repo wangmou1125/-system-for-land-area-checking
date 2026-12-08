@@ -11,12 +11,19 @@ import com.land.landcheck.dto.PasswordReq;
 import com.land.landcheck.dto.ProfileReq;
 import com.land.landcheck.dto.UserSaveReq;
 import com.land.landcheck.entity.Farmer;
+import com.land.landcheck.entity.FeedbackTicket;
 import com.land.landcheck.entity.Inspector;
+import com.land.landcheck.entity.Plot;
 import com.land.landcheck.entity.SysUser;
+import com.land.landcheck.entity.VerifyRecord;
+import com.land.landcheck.entity.VerifyTask;
 import com.land.landcheck.mapper.FarmerMapper;
+import com.land.landcheck.mapper.FeedbackTicketMapper;
 import com.land.landcheck.mapper.InspectorMapper;
 import com.land.landcheck.mapper.PlotMapper;
 import com.land.landcheck.mapper.SysUserMapper;
+import com.land.landcheck.mapper.VerifyRecordMapper;
+import com.land.landcheck.mapper.VerifyTaskMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -42,6 +49,9 @@ public class UserService {
     private final FarmerMapper farmerMapper;
     private final InspectorMapper inspectorMapper;
     private final PlotMapper plotMapper;
+    private final FeedbackTicketMapper ticketMapper;
+    private final VerifyTaskMapper taskMapper;
+    private final VerifyRecordMapper recordMapper;
     private final BCryptPasswordEncoder encoder;
     private final JwtUtil jwtUtil;
     private final LogService logService;
@@ -296,7 +306,15 @@ public class UserService {
     }
 
     /**
-     * 删除用户：禁止删除当前账号，且系统至少保留一个管理员。
+     * 删除用户。
+     *
+     * <p>删除前会检查关联业务数据，避免产生孤儿记录：</p>
+     * <ul>
+     *   <li>农户：名下存在地块或异议工单时禁止删除；</li>
+     *   <li>核查员：名下存在核查任务或核查记录时禁止删除。</li>
+     * </ul>
+     *
+     * <p>同时禁止删除当前登录账号，且系统至少保留一个管理员。</p>
      */
     @Transactional
     public void delete(Long id) {
@@ -305,8 +323,31 @@ public class UserService {
         if (user.getId().equals(AuthContext.userId())) throw new BizException("不能删除当前登录账号");
         if ("ADMIN".equals(user.getRole()) && userMapper.selectCount(new LambdaQueryWrapper<SysUser>().eq(SysUser::getRole, "ADMIN")) <= 1)
             throw new BizException("系统至少需要保留一个管理员账号");
-        if ("FARMER".equals(user.getRole())) farmerMapper.delete(new LambdaQueryWrapper<Farmer>().eq(Farmer::getUserId, id));
-        if ("INSPECTOR".equals(user.getRole())) inspectorMapper.delete(new LambdaQueryWrapper<Inspector>().eq(Inspector::getUserId, id));
+
+        if ("FARMER".equals(user.getRole())) {
+            Farmer farmer = farmerMapper.selectOne(new LambdaQueryWrapper<Farmer>().eq(Farmer::getUserId, id).last("limit 1"));
+            if (farmer != null) {
+                long plotCount = plotMapper.selectCount(new LambdaQueryWrapper<Plot>().eq(Plot::getFarmerId, farmer.getId()));
+                long ticketCount = ticketMapper.selectCount(new LambdaQueryWrapper<FeedbackTicket>().eq(FeedbackTicket::getFarmerId, farmer.getId()));
+                if (plotCount > 0 || ticketCount > 0) {
+                    throw new BizException("该农户名下还有 " + plotCount + " 个地块、" + ticketCount + " 条异议工单，请先转移或处理后再删除账号");
+                }
+            }
+            farmerMapper.delete(new LambdaQueryWrapper<Farmer>().eq(Farmer::getUserId, id));
+        }
+
+        if ("INSPECTOR".equals(user.getRole())) {
+            Inspector inspector = inspectorMapper.selectOne(new LambdaQueryWrapper<Inspector>().eq(Inspector::getUserId, id).last("limit 1"));
+            if (inspector != null) {
+                long taskCount = taskMapper.selectCount(new LambdaQueryWrapper<VerifyTask>().eq(VerifyTask::getInspectorId, inspector.getId()));
+                long recordCount = recordMapper.selectCount(new LambdaQueryWrapper<VerifyRecord>().eq(VerifyRecord::getInspectorId, inspector.getId()));
+                if (taskCount > 0 || recordCount > 0) {
+                    throw new BizException("该核查员名下还有 " + taskCount + " 个核查任务、" + recordCount + " 条核查记录，请先转移后再删除账号");
+                }
+            }
+            inspectorMapper.delete(new LambdaQueryWrapper<Inspector>().eq(Inspector::getUserId, id));
+        }
+
         userMapper.deleteById(id);
         logService.record("用户管理", "删除账号 " + user.getUsername(), "DELETE", null);
     }

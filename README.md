@@ -2,7 +2,7 @@
 
 > 基于地块拐点坐标（GeoJSON）自动核算耕地面积，与确权登记面积比对并标记异常、检测地块重叠冲突的 **WebGIS 全栈毕业设计项目**。
 >
-> 后续优化与答辩准备计划见 [TODO.md](TODO.md)。
+> 后续优化与答辩准备计划见 [TODO.md](TODO.md)；数据库审查与整改建议见 [docs/db-review.md](docs/db-review.md)。
 
 - 后端：Spring Boot 3 + MyBatis-Plus + MySQL
 - 前端：Vue 3 + Element Plus + Leaflet + ECharts
@@ -191,6 +191,8 @@ mysql -uroot -p < src/main/resources/db/schema.sql
 ```
 
 > 备份文件内已包含 `CREATE DATABASE land_check` 与 `USE land_check`，无需手动建库。
+>
+> 已有数据库升级：执行 `src/main/resources/db/migration/V2__optimize_constraints.sql`（唯一约束与索引），回滚脚本为同目录 `U2__optimize_constraints_rollback.sql`。
 
 ### 8.3 配置并启动后端
 
