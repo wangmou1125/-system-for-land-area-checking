@@ -391,7 +391,7 @@ docker compose up -d --build
 
 ### 6. 批量导入约定
 
-- 支持 `FeatureCollection`，几何类型仅 `Polygon` / `MultiPolygon`（取首个面）；
+- 支持 `FeatureCollection`，几何类型支持 `Polygon`（含内环/洞）与 `MultiPolygon`，完整保留边界结构；
 - 属性字段兼容 `plot_id`/`plotCode`/`code`、`owner_name`/`ownerName`、`village_group`/`villageGroup`、`land_type`、`confirm_area`；
 - 地块编号重复时**更新**而非新建；编号冲突自动追加 `-2`、`-3` 后缀；
 - 权属人不存在时自动创建农户档案；
@@ -452,8 +452,8 @@ node seed.js
 **Q4：地图空白或瓦片 404？**
 检查 `static/tiles`（或 `frontend/public/tiles`）是否存在对应层级目录；缺失时运行 `scripts/download-tiles.js`，或临时改用在线底图。
 
-**Q5：导入 GeoJSON 提示"仅支持 Polygon 类型"？**
-请使用 `Polygon`/`MultiPolygon`，坐标顺序为 `[经度, 纬度]`，首尾点可不闭合（系统自动闭合），且至少 3 个拐点。
+**Q5：导入 GeoJSON 提示几何类型不支持？**
+请使用 `Polygon`（可带内环）或 `MultiPolygon`，坐标顺序为 `[经度, 纬度]`，首尾点可不闭合（系统自动闭合），且至少 3 个拐点。
 
 **Q6：上传附件失败？**
 确认扩展名在白名单内（jpg/jpeg/png/gif/bmp/webp/pdf/doc/docx/xls/xlsx/txt/zip/geojson/json/csv），且不超过 50MB；确认 `app.upload-path` 目录可写。

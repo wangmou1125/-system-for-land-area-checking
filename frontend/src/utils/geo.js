@@ -45,6 +45,17 @@ export function ringToText(ring) {
 }
 
 /**
+ * 将 GeoJSON 拆成多边形数组：Polygon 返回 [coordinates]，
+ * MultiPolygon 返回 coordinates；每个多边形是 [外环, 内环...]，可直接给 Leaflet 渲染洞。
+ */
+export function geometryToPolygons(geometry) {
+  if (!geometry) return []
+  if (geometry.type === 'Polygon') return [geometry.coordinates]
+  if (geometry.type === 'MultiPolygon') return geometry.coordinates
+  return []
+}
+
+/**
  * 取出 GeoJSON 的所有外环，MultiPolygon 会展平为多个环。
  */
 export function geometryToRings(geometry) {
