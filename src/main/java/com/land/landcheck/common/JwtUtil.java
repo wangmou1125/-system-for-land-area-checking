@@ -63,6 +63,7 @@ public class JwtUtil {
                 .setSubject(user.getUsername())
                 .claim("uid", user.getId())
                 .claim("role", user.getRole())
+                .claim("ver", user.getTokenVersion() == null ? 0 : user.getTokenVersion())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expireHours * 3600_000L))
                 .signWith(key(), SignatureAlgorithm.HS256)
@@ -91,6 +92,12 @@ public class JwtUtil {
         SysUser user = userMapper.selectById(uid);
         if (user == null || user.getStatus() == null || user.getStatus() != 1) {
             throw new BizException(401, "账号不存在或已被禁用");
+        }
+        Number ver = claims.get("ver", Number.class);
+        int tokenVersion = ver == null ? 0 : ver.intValue();
+        int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        if (tokenVersion != currentVersion) {
+            throw new BizException(401, "登录已失效，请重新登录");
         }
         LoginUser lu = new LoginUser();
         lu.setId(user.getId());

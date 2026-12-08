@@ -26,23 +26,6 @@ export function parseCoordsText(text) {
 }
 
 /**
- * 球面多边形面积（亩）：与后端 GeoUtil.areaMu 使用同一公式，自动补闭合点。
- */
-export function areaMu(ring) {
-  if (!ring || ring.length < 3) return 0
-  const r = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
-    ? ring
-    : [...ring, ring[0]]
-  let sum = 0
-  for (let i = 0; i < r.length - 1; i++) {
-    const [x1, y1] = r[i]
-    const [x2, y2] = r[i + 1]
-    sum += ((x2 - x1) * Math.PI) / 180 * (2 + Math.sin((y1 * Math.PI) / 180) + Math.sin((y2 * Math.PI) / 180))
-  }
-  return Math.abs((sum * R * R) / 2) / MU
-}
-
-/**
  * 外接矩形中心点，用于地图定位；凹多边形时可能落在地块外部。
  */
 export function center(ring) {

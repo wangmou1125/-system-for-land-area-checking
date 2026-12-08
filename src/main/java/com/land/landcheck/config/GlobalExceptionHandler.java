@@ -56,6 +56,7 @@ public class GlobalExceptionHandler {
         log.error("系统异常", e);
         String msg = e.getMessage();
         if (msg != null && msg.contains("Duplicate entry")) return Result.error(400, "数据已存在，请勿重复提交");
-        return Result.error(500, "系统异常：" + (msg == null ? e.getClass().getSimpleName() : msg));
+        // 生产环境不向前端暴露 SQL、表名等内部细节，详细堆栈只写日志
+        return Result.error(500, "系统繁忙，请稍后重试");
     }
 }

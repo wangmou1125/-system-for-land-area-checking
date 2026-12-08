@@ -8,6 +8,7 @@ import com.land.landcheck.entity.Farmer;
 import com.land.landcheck.entity.Inspector;
 import com.land.landcheck.entity.SysUser;
 import com.land.landcheck.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,13 +42,13 @@ public class UserController {
 
     @PostMapping("/users")
     @RequireRole("ADMIN")
-    public Result<SysUser> create(@RequestBody UserSaveReq req) {
+    public Result<SysUser> create(@Valid @RequestBody UserSaveReq req) {
         return Result.ok(userService.create(req));
     }
 
     @PutMapping("/users/{id}")
     @RequireRole("ADMIN")
-    public Result<Void> update(@PathVariable Long id, @RequestBody UserSaveReq req) {
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody UserSaveReq req) {
         userService.update(id, req);
         return Result.ok();
     }

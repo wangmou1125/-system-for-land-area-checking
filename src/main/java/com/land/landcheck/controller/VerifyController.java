@@ -6,6 +6,7 @@ import com.land.landcheck.common.Result;
 import com.land.landcheck.dto.VerifyReq;
 import com.land.landcheck.entity.VerifyRecord;
 import com.land.landcheck.service.VerifyService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,7 +46,7 @@ public class VerifyController {
      */
     @PostMapping
     @RequireRole({"ADMIN", "INSPECTOR"})
-    public Result<VerifyRecord> create(@RequestBody VerifyReq req) {
+    public Result<VerifyRecord> create(@Valid @RequestBody VerifyReq req) {
         return Result.ok(verifyService.createRecord(req));
     }
 }

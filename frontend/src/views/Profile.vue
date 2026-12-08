@@ -69,7 +69,7 @@
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import { auth, setUser } from '../store/auth'
+import { auth, clearAuth, setUser } from '../store/auth'
 import { dateTime, roleMap } from '../utils/format'
 
 const roleMeta = computed(() => roleMap[auth.user?.role] || { label: '用户', type: 'info' })
@@ -134,8 +134,10 @@ async function savePassword() {
   changing.value = true
   try {
     await api.changePassword({ oldPassword: pwd.oldPassword, newPassword: pwd.newPassword })
-    ElMessage.success('密码修改成功，请牢记新密码')
+    ElMessage.success('密码修改成功，请重新登录')
     Object.assign(pwd, { oldPassword: '', newPassword: '', confirmPassword: '' })
+    clearAuth()
+    setTimeout(() => { location.hash = '#/login' }, 500)
   } finally {
     changing.value = false
   }

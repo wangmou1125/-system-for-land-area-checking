@@ -29,6 +29,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,9 +62,29 @@ public class UserService {
      */
     public Map<String, Object> login(LoginReq req) {
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, req.getUsername()).last("limit 1"));
-        if (user == null || !encoder.matches(req.getPassword(), user.getPassword())) throw new BizException("账号或密码错误");
+        if (user == null) throw new BizException("账号或密码错误");
+
+        LocalDateTime now = LocalDateTime.now();
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            long minutes = Math.max(1, Duration.between(now, user.getLockedUntil()).toMinutes() + 1);
+            throw new BizException("账号已锁定，请 " + minutes + " 分钟后再试");
+        }
+
+        if (!encoder.matches(req.getPassword(), user.getPassword())) {
+            int attempts = (user.getFailedAttempts() == null ? 0 : user.getFailedAttempts()) + 1;
+            user.setFailedAttempts(attempts);
+            if (attempts >= 5) {
+                user.setLockedUntil(now.plusMinutes(15));
+                user.setFailedAttempts(0);
+            }
+            userMapper.updateById(user);
+            throw new BizException("账号或密码错误");
+        }
+
         if (user.getStatus() == null || user.getStatus() != 1) throw new BizException("账号已被禁用，请联系管理员");
-        user.setLastLoginTime(LocalDateTime.now());
+        user.setFailedAttempts(0);
+        user.setLockedUntil(null);
+        user.setLastLoginTime(now);
         userMapper.updateById(user);
 
         LoginUser lu = buildLoginUser(user);
@@ -75,6 +96,18 @@ public class UserService {
         data.put("token", jwtUtil.createToken(user));
         data.put("user", safe(user, lu));
         return data;
+    }
+
+    /**
+     * 退出登录：递增令牌版本，使当前令牌立即失效。
+     */
+    public void logout() {
+        SysUser user = userMapper.selectById(AuthContext.userId());
+        if (user != null) {
+            user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
+            userMapper.updateById(user);
+        }
+        logService.record("系统登录", "退出系统", "POST", null);
     }
 
     /**
@@ -175,6 +208,7 @@ public class UserService {
         if (user == null) throw new BizException("账号不存在");
         if (!encoder.matches(req.getOldPassword(), user.getPassword())) throw new BizException("原密码不正确");
         user.setPassword(encoder.encode(req.getNewPassword()));
+        user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
         userMapper.updateById(user);
         logService.record("个人中心", "修改登录密码", "PUT", null);
     }
@@ -289,6 +323,7 @@ public class UserService {
         SysUser user = userMapper.selectById(id);
         if (user == null) throw new BizException("账号不存在");
         user.setPassword(encoder.encode("123456"));
+        user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
         userMapper.updateById(user);
         logService.record("用户管理", "重置账号密码 " + user.getUsername(), "PUT", null);
     }
@@ -301,6 +336,9 @@ public class UserService {
         if (user == null) throw new BizException("账号不存在");
         if (user.getId().equals(AuthContext.userId()) && status != null && status == 0) throw new BizException("不能禁用当前登录账号");
         user.setStatus(status);
+        if (status != null && status == 0) {
+            user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
+        }
         userMapper.updateById(user);
         logService.record("用户管理", (status != null && status == 1 ? "启用" : "禁用") + "账号 " + user.getUsername(), "PUT", null);
     }

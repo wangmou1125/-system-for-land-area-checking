@@ -160,8 +160,16 @@ public class PlotService {
             return updatePlot(old, req);
         }
         if (req.getPlotCode() == null || req.getPlotCode().isBlank()) req.setPlotCode("GD" + System.currentTimeMillis());
-        if (plotMapper.selectCount(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, req.getPlotCode())) > 0)
-            throw new BizException("地块编号已存在");
+        Plot existing = plotMapper.selectOne(new LambdaQueryWrapper<Plot>()
+                .eq(Plot::getPlotCode, req.getPlotCode()).last("limit 1"));
+        if (existing != null) {
+            if (existing.getIsDeleted() == null || existing.getIsDeleted() == 0) {
+                throw new BizException("地块编号已存在");
+            }
+            // 编号曾被软删除：复活原记录，避免编号永久占用
+            existing.setIsDeleted(0);
+            return updatePlot(existing, req);
+        }
         List<double[]> ring = GeoUtil.parseCoordText(req.getCoords());
         return insertPlot(req, ring, req.getPlotCode());
     }
@@ -494,6 +502,22 @@ public class PlotService {
     public List<String> villages() {
         return plotMapper.selectList(new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0).select(Plot::getVillageGroup))
                 .stream().map(Plot::getVillageGroup).filter(Objects::nonNull).distinct().sorted().collect(Collectors.toList());
+    }
+
+    /**
+     * 按拐点文本计算面积与中心点，供前端表单实时预览。
+     *
+     * <p>面积的唯一权威仍是后端 GeoUtil，前端不再自行实现公式。</p>
+     */
+    public Map<String, Object> calcArea(String coords) {
+        List<double[]> ring = GeoUtil.parseCoordText(coords);
+        double area = round4(GeoUtil.areaMu(ring));
+        double[] center = GeoUtil.center(ring);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("area", BigDecimal.valueOf(area));
+        m.put("centerLng", BigDecimal.valueOf(center[0]));
+        m.put("centerLat", BigDecimal.valueOf(center[1]));
+        return m;
     }
 
     /**
