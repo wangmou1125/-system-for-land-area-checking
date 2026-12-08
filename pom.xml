@@ -92,6 +92,7 @@
                 <configuration>
                     <source>${java.version}</source>
                     <target>${java.version}</target>
+                    <parameters>true</parameters>
                     <encoding>UTF-8</encoding>
                     <!-- 注解处理器同步lombok版本，这一步非常关键！ -->
                     <annotationProcessorPaths>

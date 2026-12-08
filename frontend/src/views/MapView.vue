@@ -21,7 +21,7 @@
         <el-select v-model="filters.village" size="small" style="width: 150px" clearable placeholder="全部村组" @change="render">
           <el-option v-for="v in villages" :key="v" :label="v" :value="v" />
         </el-select>
-        <el-input v-model="filters.keyword" size="small" style="width: 178px" clearable placeholder="编号 / 权属人 / 电话" :prefix-icon="Search" @input="render" />
+        <el-input v-model="filters.keyword" size="small" style="width: 178px" clearable placeholder="编号 / 权属人 / 电话" :prefix-icon="Search" @input="onKeywordInput" />
         <el-checkbox v-model="filters.onlyOverlap" size="small" @change="render">仅看重叠</el-checkbox>
       </div>
       <div class="tb-actions">
@@ -282,7 +282,7 @@ function initMap() {
     minZoom: 13,
     maxZoom: 18,
     attributionControl: false,
-    preferCanvas: false,
+    preferCanvas: true,
     maxBounds: L.latLngBounds([42.2545, 121.164], [42.2915, 121.216]),
     maxBoundsViscosity: 1.0
   }).setView([42.273, 121.19], 14)
@@ -307,6 +307,14 @@ function initMap() {
 }
 
 let resizeHandler = null
+let keywordTimer = null
+
+// 关键字输入防抖，避免每次按键都重绘整张地图
+function onKeywordInput() {
+  clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(render, 250)
+}
+
 onMounted(async () => {
   await nextTick()
   initMap()
@@ -316,6 +324,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(keywordTimer)
   window.removeEventListener('resize', resizeHandler)
   if (map) {
     map.remove()
