@@ -72,6 +72,58 @@ export function geometryToRings(geometry) {
 }
 
 /**
+ * Douglas-Peucker 折线简化，用于低缩放级别减少渲染顶点。
+ * 输入为闭合环，返回仍保持闭合的环；tolerance 单位为度。
+ */
+export function simplifyRing(ring, tolerance) {
+  if (!ring || ring.length <= 4 || !tolerance) return ring
+  const closed = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+  const pts = closed ? ring.slice(0, -1) : ring.slice()
+  if (pts.length <= 3) return ring
+  const sqTol = tolerance * tolerance
+  const sqSegDist = (p, a, b) => {
+    let x = a[0]
+    let y = a[1]
+    let dx = b[0] - x
+    let dy = b[1] - y
+    if (dx !== 0 || dy !== 0) {
+      const t = ((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy)
+      if (t > 1) {
+        x = b[0]
+        y = b[1]
+      } else if (t > 0) {
+        x += dx * t
+        y += dy * t
+      }
+    }
+    dx = p[0] - x
+    dy = p[1] - y
+    return dx * dx + dy * dy
+  }
+  const out = [pts[0]]
+  const step = (first, last) => {
+    let maxSq = sqTol
+    let index = -1
+    for (let i = first + 1; i < last; i++) {
+      const sq = sqSegDist(pts[i], pts[first], pts[last])
+      if (sq > maxSq) {
+        maxSq = sq
+        index = i
+      }
+    }
+    if (index > 0) {
+      step(first, index)
+      out.push(pts[index])
+      step(index, last)
+    }
+  }
+  step(0, pts.length - 1)
+  out.push(pts[pts.length - 1])
+  if (closed) out.push([out[0][0], out[0][1]])
+  return out
+}
+
+/**
  * 计算一组地块的经纬度包围盒，返回 Leaflet 需要的 [[minLat, minLng], [maxLat, maxLng]]。
  */
 export function bboxOfPlots(plots) {

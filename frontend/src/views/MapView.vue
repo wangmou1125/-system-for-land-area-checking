@@ -8,7 +8,7 @@
         <span class="tb-dot"></span>
         <div>
           <div class="tb-name">耕地确权一张图</div>
-          <div class="tb-sub">离线卫星影像 · 悬停地块查看权属信息</div>
+          <div class="tb-sub">离线卫星影像 · 当前结果统计 · 悬停地块查看权属信息</div>
         </div>
       </div>
       <div class="tb-filters">
@@ -21,7 +21,7 @@
         <el-select v-model="filters.village" size="small" style="width: 150px" clearable placeholder="全部村组" @change="render">
           <el-option v-for="v in villages" :key="v" :label="v" :value="v" />
         </el-select>
-        <el-input v-model="filters.keyword" size="small" style="width: 178px" clearable placeholder="编号 / 权属人 / 电话" :prefix-icon="Search" @input="render" />
+        <el-input v-model="filters.keyword" size="small" style="width: 178px" clearable placeholder="编号 / 权属人 / 电话" :prefix-icon="Search" @input="onKeywordInput" />
         <el-checkbox v-model="filters.onlyOverlap" size="small" @change="render">仅看重叠</el-checkbox>
       </div>
       <div class="tb-actions">
@@ -73,7 +73,7 @@ import L from 'leaflet'
 import { api } from '../api'
 import { isAdmin, isFarmer, isInspector } from '../store/auth'
 import { areaStatus, num, rate } from '../utils/format'
-import { bboxOfPlots, geometryToRings } from '../utils/geo'
+import { bboxOfPlots, geometryToRings, simplifyRing } from '../utils/geo'
 import PlotDetailDrawer from '../components/PlotDetailDrawer.vue'
 import PlotFormDialog from '../components/PlotFormDialog.vue'
 import VerifyDialog from '../components/VerifyDialog.vue'
@@ -208,10 +208,15 @@ function render() {
   layerGroup.clearLayers()
   layerById.clear()
   selectedLayer = null
+  const zoom = map.getZoom()
+  // 缩放级别较低时适当抽稀，减少 Canvas 绘制顶点
+  const tolerance = zoom >= 17 ? 0 : zoom >= 16 ? 0.000015 : zoom >= 15 ? 0.00004 : 0.00008
   for (const plot of filteredPlots.value) {
     for (const ring of geometryToRings(plot.geometry)) {
       if (!ring || ring.length < 3) continue
-      const latlngs = ring.map(([lng, lat]) => [lat, lng])
+      const displayRing = tolerance > 0 ? simplifyRing(ring, tolerance) : ring
+      const safeRing = displayRing && displayRing.length >= 3 ? displayRing : ring
+      const latlngs = safeRing.map(([lng, lat]) => [lat, lng])
       const layer = L.polygon(latlngs, baseStyle(plot))
       layer.__plot = plot
       eachLayer(plot, layer)
@@ -222,19 +227,32 @@ function render() {
 }
 
 async function load() {
+  if (!map) return
   loading.value = true
   try {
-    const [plots, vs] = await Promise.all([api.plotMap(), api.villages()])
+    const keyword = filters.keyword.trim()
+    let params
+    if (!keyword && map.__fitted) {
+      // 首次加载全量并 fitBounds；之后无关键字时按当前视口加载
+      const bounds = map.getBounds().pad(0.25)
+      params = {
+        minLng: bounds.getWest(),
+        minLat: bounds.getSouth(),
+        maxLng: bounds.getEast(),
+        maxLat: bounds.getNorth()
+      }
+    }
+    const [plots, vs] = await Promise.all([
+      api.plotMap(params),
+      villages.value.length ? Promise.resolve(villages.value) : api.villages()
+    ])
     allPlots.value = plots || []
     villages.value = vs || []
     render()
-    if (map && allPlots.value.length) {
+    if (!map.__fitted) {
+      map.__fitted = true
       const bbox = bboxOfPlots(allPlots.value)
-      if (bbox && !map.__fitted) {
-        map.fitBounds(bbox, { padding: [30, 30] })
-        map.setMaxBounds(L.latLngBounds(bbox).pad(0.35))
-        map.__fitted = true
-      }
+      if (bbox) map.fitBounds(bbox, { padding: [30, 30] })
     }
   } finally {
     loading.value = false
@@ -282,7 +300,7 @@ function initMap() {
     minZoom: 13,
     maxZoom: 18,
     attributionControl: false,
-    preferCanvas: false,
+    preferCanvas: true,
     maxBounds: L.latLngBounds([42.2545, 121.164], [42.2915, 121.216]),
     maxBoundsViscosity: 1.0
   }).setView([42.273, 121.19], 14)
@@ -298,6 +316,10 @@ function initMap() {
     .addAttribution('离线缓存影像底图 · 耕地确权核查系统')
     .addTo(map)
   layerGroup = L.layerGroup().addTo(map)
+  map.on('moveend', onMapMove)
+  map.on('zoomend', () => {
+    if (filters.keyword.trim()) render()
+  })
   map.on('click', () => {
     if (selectedLayer && selectedLayer.__plot) {
       selectedLayer.setStyle(baseStyle(selectedLayer.__plot))
@@ -307,6 +329,23 @@ function initMap() {
 }
 
 let resizeHandler = null
+let keywordTimer = null
+let moveTimer = null
+
+function onMapMove() {
+  if (filters.keyword.trim()) return
+  clearTimeout(moveTimer)
+  moveTimer = setTimeout(() => {
+    if (!loading.value) load()
+  }, 300)
+}
+
+// 关键字输入防抖，避免每次按键都重绘整张地图
+function onKeywordInput() {
+  clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => load(), 250)
+}
+
 onMounted(async () => {
   await nextTick()
   initMap()
@@ -316,6 +355,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(keywordTimer)
+  clearTimeout(moveTimer)
   window.removeEventListener('resize', resizeHandler)
   if (map) {
     map.remove()

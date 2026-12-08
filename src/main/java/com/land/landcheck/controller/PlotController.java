@@ -1,11 +1,14 @@
 package com.land.landcheck.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.land.landcheck.common.AuthContext;
 import com.land.landcheck.common.RequireRole;
 import com.land.landcheck.common.Result;
+import com.land.landcheck.dto.ImportTaskState;
 import com.land.landcheck.dto.PlotSaveReq;
 import com.land.landcheck.entity.Plot;
 import com.land.landcheck.entity.PlotAttachment;
+import com.land.landcheck.service.ImportTaskService;
 import com.land.landcheck.service.OverlapService;
 import com.land.landcheck.service.PlotService;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +32,7 @@ public class PlotController {
 
     private final PlotService plotService;
     private final OverlapService overlapService;
+    private final ImportTaskService importTaskService;
 
     /**
      * 分页查询地块。
@@ -54,8 +58,11 @@ public class PlotController {
      * 一张图数据：返回地块属性与 GeoJSON 几何。
      */
     @GetMapping("/map")
-    public Result<List<Map<String, Object>>> map() {
-        return Result.ok(plotService.mapData());
+    public Result<List<Map<String, Object>>> map(@RequestParam(required = false) Double minLng,
+                                                 @RequestParam(required = false) Double minLat,
+                                                 @RequestParam(required = false) Double maxLng,
+                                                 @RequestParam(required = false) Double maxLat) {
+        return Result.ok(plotService.mapData(minLng, minLat, maxLng, maxLat));
     }
 
     /**
@@ -131,6 +138,24 @@ public class PlotController {
     @RequireRole({"ADMIN", "INSPECTOR"})
     public Result<Map<String, Object>> importGeoJson(@RequestParam("file") MultipartFile file) {
         return Result.ok(plotService.importGeoJson(file));
+    }
+
+    /**
+     * 提交异步导入任务：立即返回 taskId，前端轮询进度。
+     */
+    @PostMapping("/import/async")
+    @RequireRole({"ADMIN", "INSPECTOR"})
+    public Result<ImportTaskState> importAsync(@RequestParam("file") MultipartFile file) {
+        return Result.ok(importTaskService.submit(file, AuthContext.require()));
+    }
+
+    /**
+     * 查询异步导入任务状态。
+     */
+    @GetMapping("/import/tasks/{taskId}")
+    @RequireRole({"ADMIN", "INSPECTOR"})
+    public Result<ImportTaskState> importTask(@PathVariable String taskId) {
+        return Result.ok(importTaskService.get(taskId, AuthContext.require()));
     }
 
     /**

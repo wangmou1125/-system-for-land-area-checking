@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.InputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -75,9 +75,23 @@ public class PlotService {
      * 一张图数据：返回地块列表及 GeoJSON 几何，农户同样按本人过滤。
      */
     public List<Map<String, Object>> mapData() {
+        return mapData(null, null, null, null);
+    }
+
+    /**
+     * 一张图数据，可按视口范围过滤。
+     *
+     * <p>用地块中心点做范围过滤，前端传入当前地图 bounds 并在外层留出缓冲，
+     * 避免一次返回全部地块；四个边界都为空时退化为全量查询。</p>
+     */
+    public List<Map<String, Object>> mapData(Double minLng, Double minLat, Double maxLng, Double maxLat) {
         LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
         LoginUser user = AuthContext.require();
         if ("FARMER".equals(user.getRole())) q.eq(Plot::getFarmerId, user.getFarmerId());
+        if (minLng != null && minLat != null && maxLng != null && maxLat != null) {
+            q.between(Plot::getCenterLng, minLng, maxLng)
+                    .between(Plot::getCenterLat, minLat, maxLat);
+        }
         List<Plot> plots = plotMapper.selectList(q);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Plot p : plots) {
@@ -195,6 +209,13 @@ public class PlotService {
      * 并按系统阈值判定异常状态；新增、编辑、重新核算与导入都复用该方法，保证口径一致。</p>
      */
     private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason) {
+        applyBase(plot, req, ring, code, reason, null);
+    }
+
+    /**
+     * 面积核算重载：批量导入时直接传入已查出的农户，避免逐条主键查询。
+     */
+    private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason, Farmer knownFarmer) {
         double computed = round4(GeoUtil.areaMu(ring));
         double[] center = GeoUtil.center(ring);
         BigDecimal measured = BigDecimal.valueOf(computed);
@@ -236,7 +257,13 @@ public class PlotService {
     }
 
     private Long resolveVillage(String villageGroup) {
-        List<Region> villages = regionMapper.selectList(new LambdaQueryWrapper<Region>().eq(Region::getLevel, 5));
+        return villageId(villageGroup, regionMapper.selectList(new LambdaQueryWrapper<Region>().eq(Region::getLevel, 5)));
+    }
+
+    /**
+     * 用已加载的村列表匹配村组前缀，避免重复查询区划表。
+     */
+    private Long villageId(String villageGroup, List<Region> villages) {
         return villages.stream().filter(v -> villageGroup.startsWith(v.getRegionName())).map(Region::getId).findFirst().orElse(null);
     }
 
@@ -285,9 +312,26 @@ public class PlotService {
     public Map<String, Object> importGeoJson(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new BizException("请选择 GeoJSON 文件");
         String name = file.getOriginalFilename() == null ? "land.geojson" : file.getOriginalFilename();
+        try {
+            return importGeoJson(file.getBytes(), name);
+        } catch (IOException e) {
+            throw new BizException("读取上传文件失败");
+        }
+    }
+
+    /**
+     * 字节数组入口，供异步导入任务复用（事务仍由 Spring 代理保证）。
+     *
+     * @param content GeoJSON 文件内容
+     * @param name    原始文件名，用于导入批次记录
+     */
+    @Transactional
+    public Map<String, Object> importGeoJson(byte[] content, String name) {
+        if (content == null || content.length == 0) throw new BizException("请选择 GeoJSON 文件");
+        if (name == null || name.isBlank()) name = "land.geojson";
         JsonNode root;
-        try (InputStream in = file.getInputStream()) {
-            root = objectMapper.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        try {
+            root = objectMapper.readTree(new String(content, StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new BizException("GeoJSON 文件解析失败，请检查文件格式");
         }
@@ -296,6 +340,34 @@ public class PlotService {
         int inserted = 0, updated = 0, abnormal = 0, skipped = 0;
         Set<String> usedCodes = new HashSet<>();
         List<Map<String, Object>> details = new ArrayList<>();
+
+        // 预加载地块编号、农户与村组，避免在要素循环中逐条查询
+        Set<String> baseCodes = new HashSet<>();
+        Set<String> ownerNames = new HashSet<>();
+        for (JsonNode feature : features) {
+            JsonNode props = feature.path("properties");
+            String base = text(props, "plot_id");
+            if (base.isBlank()) base = text(props, "plotCode");
+            if (base.isBlank()) base = text(props, "code");
+            if (!base.isBlank()) baseCodes.add(base);
+            String owner = text(props, "owner_name");
+            if (owner.isBlank()) owner = text(props, "ownerName");
+            if (!owner.isBlank()) ownerNames.add(owner);
+        }
+        Map<String, Plot> existingByCode = new HashMap<>();
+        if (!baseCodes.isEmpty()) {
+            for (Plot p : plotMapper.selectList(new LambdaQueryWrapper<Plot>().in(Plot::getPlotCode, baseCodes))) {
+                existingByCode.put(p.getPlotCode(), p);
+            }
+        }
+        Map<String, Farmer> farmerByName = new HashMap<>();
+        if (!ownerNames.isEmpty()) {
+            for (Farmer f : farmerMapper.selectList(new LambdaQueryWrapper<Farmer>().in(Farmer::getFarmerName, ownerNames))) {
+                farmerByName.putIfAbsent(f.getFarmerName(), f);
+            }
+        }
+        List<Region> villages = regionMapper.selectList(new LambdaQueryWrapper<Region>().eq(Region::getLevel, 5));
+
         for (JsonNode feature : features) {
             JsonNode props = feature.path("properties");
             JsonNode geometry = feature.path("geometry");
@@ -326,7 +398,7 @@ public class PlotService {
                 }
                 Farmer farmer = null;
                 if (!owner.isBlank()) {
-                    farmer = farmerMapper.selectOne(new LambdaQueryWrapper<Farmer>().eq(Farmer::getFarmerName, owner).last("limit 1"));
+                    farmer = farmerByName.get(owner);
                     if (farmer == null) {
                         farmer = new Farmer();
                         farmer.setFarmerName(owner);
@@ -335,10 +407,14 @@ public class PlotService {
                         farmer.setRegionId(group.isBlank() ? null : resolveVillage(group));
                         farmer.setAddress("辽宁省阜新市阜新蒙古族自治县太平镇" + group);
                         farmerMapper.insert(farmer);
+                        farmerByName.put(owner, farmer);
                     }
                 }
 
-                Plot existing = plotMapper.selectOne(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, code).last("limit 1"));
+                Plot existing = existingByCode.get(code);
+                if (existing == null && !code.equals(baseCode)) {
+                    existing = plotMapper.selectOne(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, code).last("limit 1"));
+                }
                 Plot plot = existing == null ? new Plot() : existing;
                 plot.setPlotCode(code);
                 plot.setOwnerName(owner.isBlank() ? null : owner);
@@ -346,12 +422,12 @@ public class PlotService {
                 plot.setFarmerId(farmer == null ? null : farmer.getId());
                 plot.setVillageGroup(group);
                 plot.setLandType(landType);
-                plot.setRegionId(group.isBlank() ? null : resolveVillage(group));
+                plot.setRegionId(group.isBlank() ? null : villageId(group, villages));
                 plot.setConfirmArea(confirm);
                 String remark = text(props, "fid").isBlank() ? null : text(props, "fid") + " 号图斑";
                 plot.setRemark(remark);
                 plot.setIsDeleted(0);
-                applyBase(plot, toReq(plot), ring, code, "GeoJSON 批量导入");
+                applyBase(plot, toReq(plot), ring, code, "GeoJSON 批量导入", farmer);
                 if (existing == null) {
                     plotMapper.insert(plot);
                     inserted++;
@@ -360,6 +436,7 @@ public class PlotService {
                     updated++;
                 }
                 replaceVertices(plot.getId(), ring);
+                existingByCode.put(code, plot);
                 if ("ABNORMAL".equals(plot.getAreaStatus())) abnormal++;
                 Map<String, Object> d = new LinkedHashMap<>();
                 d.put("code", code);

@@ -55,7 +55,7 @@ CREATE TABLE `farmer` (
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_user` (`user_id`),
+  UNIQUE KEY `uk_farmer_user` (`user_id`),
   KEY `idx_name` (`farmer_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='农户档案表';
 
@@ -70,7 +70,7 @@ CREATE TABLE `inspector` (
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_user` (`user_id`)
+  UNIQUE KEY `uk_inspector_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='核查人员表';
 
 CREATE TABLE `region` (
@@ -114,7 +114,10 @@ CREATE TABLE `plot` (
   UNIQUE KEY `uk_plot_code` (`plot_code`),
   KEY `idx_farmer` (`farmer_id`),
   KEY `idx_status` (`area_status`),
-  KEY `idx_village` (`village_group`)
+  KEY `idx_village` (`village_group`),
+  KEY `idx_region` (`region_id`),
+  KEY `idx_deleted_status` (`is_deleted`, `area_status`),
+  KEY `idx_center` (`center_lng`, `center_lat`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='确权地块表';
 
 CREATE TABLE `plot_vertex` (
@@ -159,7 +162,8 @@ CREATE TABLE `verify_task` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_task_code` (`task_code`),
   KEY `idx_plot` (`plot_id`),
-  KEY `idx_inspector` (`inspector_id`)
+  KEY `idx_inspector` (`inspector_id`),
+  KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='核查任务表';
 
 CREATE TABLE `verify_task_log` (
@@ -189,7 +193,9 @@ CREATE TABLE `verify_record` (
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_plot` (`plot_id`),
-  KEY `idx_task` (`task_id`)
+  KEY `idx_task` (`task_id`),
+  KEY `idx_verify_date` (`verify_date`),
+  KEY `idx_inspector` (`inspector_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='核查记录表';
 
 CREATE TABLE `plot_change` (
@@ -202,7 +208,8 @@ CREATE TABLE `plot_change` (
   `operator_id` bigint DEFAULT NULL,
   `change_time` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_plot` (`plot_id`)
+  KEY `idx_plot` (`plot_id`),
+  KEY `idx_operator` (`operator_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='地块变更留痕表';
 
 CREATE TABLE `feedback_ticket` (
@@ -222,7 +229,9 @@ CREATE TABLE `feedback_ticket` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ticket_code` (`ticket_code`),
   KEY `idx_farmer` (`farmer_id`),
-  KEY `idx_plot` (`plot_id`)
+  KEY `idx_plot` (`plot_id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_handler` (`handler_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='农户异议反馈工单表';
 
 CREATE TABLE `feedback_reply` (
@@ -259,7 +268,8 @@ CREATE TABLE `sys_log` (
   `cost_time` bigint DEFAULT NULL COMMENT '耗时ms',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_time` (`create_time`)
+  KEY `idx_time` (`create_time`),
+  KEY `idx_module` (`module`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志表';
 
 CREATE TABLE `notice` (
@@ -271,7 +281,8 @@ CREATE TABLE `notice` (
   `status` tinyint DEFAULT '1' COMMENT '1发布 0草稿',
   `publish_time` datetime DEFAULT NULL,
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_status_publish` (`status`, `publish_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知公告表';
 
 CREATE TABLE `dict_type` (
@@ -320,5 +331,6 @@ CREATE TABLE `area_check_batch` (
   `import_time` datetime DEFAULT CURRENT_TIMESTAMP,
   `remark` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_batch_code` (`batch_code`)
+  UNIQUE KEY `uk_batch_code` (`batch_code`),
+  KEY `idx_importer` (`importer_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='面积核查导入批次表';

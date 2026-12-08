@@ -1,6 +1,7 @@
 package com.land.landcheck.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.land.landcheck.common.AuthContext;
 import com.land.landcheck.common.BizException;
@@ -89,6 +90,22 @@ public class FeedbackService {
             if (!fids.isEmpty()) farmerMapper.selectBatchIds(fids).forEach(f -> farmers.put(f.getId(), f));
             if (!hids.isEmpty()) userMapper.selectBatchIds(hids).forEach(u -> handlers.put(u.getId(), u));
         }
+        // 一次查询所有工单的回复数，避免逐条 count
+        Map<Long, Long> replyCounts = new HashMap<>();
+        if (!page.getRecords().isEmpty()) {
+            List<Long> ticketIds = page.getRecords().stream().map(FeedbackTicket::getId).toList();
+            for (Map<String, Object> row : replyMapper.selectMaps(new QueryWrapper<FeedbackReply>()
+                    .select("ticket_id AS ticketId", "COUNT(*) AS cnt")
+                    .in("ticket_id", ticketIds)
+                    .groupBy("ticket_id"))) {
+                Object idValue = row.containsKey("ticketId") ? row.get("ticketId") : row.get("ticket_id");
+                Object countValue = row.containsKey("cnt") ? row.get("cnt") : row.get("CNT");
+                if (idValue instanceof Number && countValue instanceof Number) {
+                    replyCounts.put(((Number) idValue).longValue(), ((Number) countValue).longValue());
+                }
+            }
+        }
+
         Page<Map<String, Object>> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         result.setRecords(page.getRecords().stream().map(t -> {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -101,7 +118,7 @@ public class FeedbackService {
             m.put("farmerName", f == null ? "" : f.getFarmerName());
             SysUser h = handlers.get(t.getHandlerId());
             m.put("handlerName", h == null ? "" : h.getRealName());
-            m.put("replyCount", replyMapper.selectCount(new LambdaQueryWrapper<FeedbackReply>().eq(FeedbackReply::getTicketId, t.getId())));
+            m.put("replyCount", replyCounts.getOrDefault(t.getId(), 0L));
             return m;
         }).toList());
         return result;

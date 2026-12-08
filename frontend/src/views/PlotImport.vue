@@ -36,8 +36,11 @@
 
         <div class="up-actions">
           <el-button type="primary" size="large" :loading="importing" :disabled="!file" @click="doImport">
-            {{ importing ? '正在解析并核算面积…' : '开始导入并核算' }}
+            {{ importing ? '正在后台导入…' : '开始导入并核算' }}
           </el-button>
+          <el-progress v-if="importing" :percentage="100" :indeterminate="true" :duration="2" :show-text="false" style="margin-top:12px" />
+          <div v-if="importing" class="up-hint" style="margin-top:6px">{{ taskMessage }}</div>
+          <el-alert v-if="taskError" type="error" :closable="true" show-icon :title="taskError" style="margin-top:12px" />
         </div>
 
         <div class="up-note">
@@ -53,6 +56,11 @@
 
       <div class="card result-card">
         <div class="card-title">本次导入结果</div>
+        <div v-if="result && result.skipped" style="display:flex;justify-content:flex-end;margin-bottom:8px">
+          <el-button size="small" type="warning" plain @click="downloadFailures">
+            下载失败明细（{{ result.skipped }}）
+          </el-button>
+        </div>
         <div v-if="!result" class="result-empty">
           <el-empty description="尚未执行导入" :image-size="96" />
         </div>
@@ -120,7 +128,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document, Refresh, UploadFilled } from '@element-plus/icons-vue'
 import { api } from '../api'
@@ -133,6 +141,9 @@ const batches = ref([])
 const batchTotal = ref(0)
 const batchLoading = ref(false)
 const batchQuery = reactive({ pageNum: 1, pageSize: 8 })
+const taskMessage = ref('')
+const taskError = ref('')
+let pollTimer = null
 
 function statusMeta(s) {
   return areaStatus[s] || areaStatus.UNMEASURED
@@ -149,16 +160,56 @@ function onFileChange(uploadFile) {
 }
 
 async function doImport() {
-  if (!file.value) return
+  if (!file.value || importing.value) return
   importing.value = true
+  result.value = null
+  taskError.value = ''
+  taskMessage.value = '正在提交导入任务…'
   try {
-    const data = await api.plotImport(file.value)
-    result.value = data
-    ElMessage.success(`导入完成：新增 ${data.inserted} 个，更新 ${data.updated} 个`)
-    loadBatches()
-  } finally {
+    const task = await api.plotImportAsync(file.value)
+    await pollTask(task.taskId)
+  } catch (e) {
     importing.value = false
+    taskMessage.value = ''
   }
+}
+
+async function pollTask(taskId) {
+  try {
+    const task = await api.plotImportTask(taskId)
+    taskMessage.value = task.message || '正在解析并核算面积…'
+    if (task.status === 'SUCCESS') {
+      result.value = task.result
+      importing.value = false
+      taskMessage.value = ''
+      ElMessage.success(`导入完成：新增 ${task.result?.inserted ?? 0} 个，更新 ${task.result?.updated ?? 0} 个`)
+      loadBatches()
+    } else if (task.status === 'FAILED') {
+      importing.value = false
+      taskMessage.value = ''
+      taskError.value = task.error || '导入失败'
+      ElMessage.error(taskError.value)
+    } else {
+      pollTimer = setTimeout(() => pollTask(taskId), 1000)
+    }
+  } catch (e) {
+    importing.value = false
+    taskMessage.value = ''
+  }
+}
+
+function downloadFailures() {
+  const rows = (result.value?.details || []).filter((d) => d.error)
+  if (!rows.length) return
+  const escape = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+  const csv = '\uFEFF地块编号,错误信息\n' + rows.map((d) => escape(d.code) + ',' + escape(d.error)).join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'import-failures.csv'
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 async function loadBatches() {
@@ -173,6 +224,7 @@ async function loadBatches() {
 }
 
 onMounted(loadBatches)
+onBeforeUnmount(() => clearTimeout(pollTimer))
 </script>
 
 <style scoped>

@@ -14,6 +14,10 @@
 - [x] 后端核心类补充中文注释（common / config / util / service / controller）
 - [x] 实体、DTO、Mapper 补充类级注释
 - [x] 前端入口、路由、状态、工具函数与页面组件补充注释
+- [x] 删除用户前校验关联数据（地块/工单/任务/核查记录）
+- [x] 数据库唯一约束与查询索引（V2 迁移）
+- [x] 目录规范化：docs / deploy / scripts / CI / 单元测试
+- [x] P1 核心性能优化：STRtree、SQL 聚合、索引、按需引入、N+1 修复
 
 ---
 
@@ -55,7 +59,7 @@
 
 ### 1.4 统一面积公式
 
-- **现状**：同一球面公式存在三份实现：`GeoUtil`、`tools/seed.js`、`frontend/src/utils/geo.js`，改一处容易造成三处不一致。
+- **现状**：同一球面公式存在三份实现：`GeoUtil`、`scripts/seed.js`、`frontend/src/utils/geo.js`，改一处容易造成三处不一致。
 - **改法**：以后端为唯一权威；前端只用于表单预览并注明“以后端结果为准”；种子脚本直接复用同一公式或调用导入接口。
 - **验收**：同一 GeoJSON 在前端预览、后端入库、种子数据中的面积误差 < 0.01 亩。
 - **预估**：0.5 天
@@ -108,6 +112,8 @@
 
 ### 2.1 空间索引
 
+> **状态：已完成**：采用方案 B（JTS STRtree），先按包围盒筛候选再精确求交；演示数据 121 个地块检测出 4 组冲突。
+
 - **现状**：`plot.geom` 为 `longtext`，无法建空间索引，所有几何计算都在应用层全量做。
 - **改法（二选一）**：
   - 方案 A（推荐）：MySQL 8 增加 `GEOMETRY NOT NULL SRID 4326` 列 + `SPATIAL INDEX`，用 `ST_Intersects` 先筛候选；
@@ -117,12 +123,16 @@
 
 ### 2.2 工作台统计改为 SQL 聚合
 
+> **状态：已完成**：总览、村组、地类、月度趋势、工单状态全部改为聚合 SQL，最近记录改为批量回查。
+
 - **现状**：[DashboardService.java](src/main/java/com/land/landcheck/service/DashboardService.java) 一次性加载全部地块到内存聚合；近 6 个月趋势逐月 `count`，共 6 次查询。
 - **改法**：用 `GROUP BY village_group/area_status` 一条 SQL 出村组统计；月度趋势用 `GROUP BY DATE_FORMAT(verify_date,'%Y-%m')` 一条 SQL。
 - **验收**：工作台接口 SQL 数量从 10+ 降到 4 条以内。
 - **预估**：0.5 天
 
 ### 2.3 补充数据库索引
+
+> **状态：已完成**：V2 迁移已应用，覆盖 plot/verify_task/feedback_ticket/verify_record/notice/sys_log 等表。
 
 ```sql
 ALTER TABLE verify_task      ADD INDEX idx_status (status);
@@ -139,6 +149,8 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 2.4 导入异步化
 
+> **状态：已完成**：批量预加载 + 独立线程池异步任务 + 任务状态轮询 + 失败明细 CSV；任务状态暂存内存，应用重启后丢失。
+
 - **现状**：[PlotService.java](src/main/java/com/land/landcheck/service/PlotService.java) 的 `importGeoJson` 整个文件一个事务，每个要素先 `selectOne` 再插入/更新，大文件会长时间占用连接与锁。
 - **改法**：
   - 按地块编号批量查询已存在记录，内存比对后 `saveBatch`；
@@ -149,6 +161,8 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 2.5 地图渲染优化
 
+> **状态：已完成**：Canvas 渲染、按视口增量加载、Douglas-Peucker 几何抽稀、关键字防抖。
+
 - **现状**：[MapView.vue](frontend/src/views/MapView.vue) 一次性拉取全部地块，每块创建一个 `L.polygon`，且 `preferCanvas: false`。
 - **改法**：`preferCanvas: true`；按视口/村组增量加载；`turf.simplify` 简化几何；关键字筛选加防抖。
 - **验收**：5000 个地块下地图拖动、缩放保持流畅。
@@ -156,12 +170,16 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 2.6 前端按需引入
 
+> **状态：已完成**：Element Plus 按需引入 + ECharts 模块化；首屏 JS 1.29MB→0.57MB，Dashboard 1.05MB→0.53MB，CSS 387KB→92KB。
+
 - **现状**：[main.js](frontend/src/main.js) 全量引入 Element Plus 并注册全部图标，首屏包体偏大。
 - **改法**：`unplugin-vue-components` + `unplugin-auto-import` 按需引入；图标改为按需注册。
 - **验收**：`npm run build` 后首屏 JS 体积下降 40% 以上。
 - **预估**：0.5 天
 
 ### 2.7 修复工单列表 N+1
+
+> **状态：已完成**：一次 GROUP BY 查询回复数并回填分页结果。
 
 - **现状**：[FeedbackService.java](src/main/java/com/land/landcheck/service/FeedbackService.java) 的 `page` 方法对每条工单单独 `count` 回复数。
 - **改法**：一次 `GROUP BY ticket_id` 查出回复数，再回填到分页结果。
