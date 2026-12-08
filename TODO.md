@@ -149,7 +149,7 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 2.4 导入异步化
 
-> **状态：部分完成**：已按编号/农户/村组批量预加载，去掉循环内 selectOne；异步任务队列与失败行 CSV 回执留待后续。
+> **状态：已完成**：批量预加载 + 独立线程池异步任务 + 任务状态轮询 + 失败明细 CSV；任务状态暂存内存，应用重启后丢失。
 
 - **现状**：[PlotService.java](src/main/java/com/land/landcheck/service/PlotService.java) 的 `importGeoJson` 整个文件一个事务，每个要素先 `selectOne` 再插入/更新，大文件会长时间占用连接与锁。
 - **改法**：
@@ -161,7 +161,7 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 2.5 地图渲染优化
 
-> **状态：部分完成**：已开启 Canvas 渲染并给关键字筛选加 250ms 防抖；视口增量加载与几何简化待做。
+> **状态：已完成**：Canvas 渲染、按视口增量加载、Douglas-Peucker 几何抽稀、关键字防抖。
 
 - **现状**：[MapView.vue](frontend/src/views/MapView.vue) 一次性拉取全部地块，每块创建一个 `L.polygon`，且 `preferCanvas: false`。
 - **改法**：`preferCanvas: true`；按视口/村组增量加载；`turf.simplify` 简化几何；关键字筛选加防抖。

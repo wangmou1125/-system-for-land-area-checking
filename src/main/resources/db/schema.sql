@@ -116,7 +116,8 @@ CREATE TABLE `plot` (
   KEY `idx_status` (`area_status`),
   KEY `idx_village` (`village_group`),
   KEY `idx_region` (`region_id`),
-  KEY `idx_deleted_status` (`is_deleted`, `area_status`)
+  KEY `idx_deleted_status` (`is_deleted`, `area_status`),
+  KEY `idx_center` (`center_lng`, `center_lat`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='确权地块表';
 
 CREATE TABLE `plot_vertex` (

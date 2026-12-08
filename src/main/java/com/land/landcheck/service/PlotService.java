@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.InputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -75,9 +75,23 @@ public class PlotService {
      * 一张图数据：返回地块列表及 GeoJSON 几何，农户同样按本人过滤。
      */
     public List<Map<String, Object>> mapData() {
+        return mapData(null, null, null, null);
+    }
+
+    /**
+     * 一张图数据，可按视口范围过滤。
+     *
+     * <p>用地块中心点做范围过滤，前端传入当前地图 bounds 并在外层留出缓冲，
+     * 避免一次返回全部地块；四个边界都为空时退化为全量查询。</p>
+     */
+    public List<Map<String, Object>> mapData(Double minLng, Double minLat, Double maxLng, Double maxLat) {
         LambdaQueryWrapper<Plot> q = new LambdaQueryWrapper<Plot>().eq(Plot::getIsDeleted, 0);
         LoginUser user = AuthContext.require();
         if ("FARMER".equals(user.getRole())) q.eq(Plot::getFarmerId, user.getFarmerId());
+        if (minLng != null && minLat != null && maxLng != null && maxLat != null) {
+            q.between(Plot::getCenterLng, minLng, maxLng)
+                    .between(Plot::getCenterLat, minLat, maxLat);
+        }
         List<Plot> plots = plotMapper.selectList(q);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Plot p : plots) {
@@ -298,9 +312,26 @@ public class PlotService {
     public Map<String, Object> importGeoJson(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new BizException("请选择 GeoJSON 文件");
         String name = file.getOriginalFilename() == null ? "land.geojson" : file.getOriginalFilename();
+        try {
+            return importGeoJson(file.getBytes(), name);
+        } catch (IOException e) {
+            throw new BizException("读取上传文件失败");
+        }
+    }
+
+    /**
+     * 字节数组入口，供异步导入任务复用（事务仍由 Spring 代理保证）。
+     *
+     * @param content GeoJSON 文件内容
+     * @param name    原始文件名，用于导入批次记录
+     */
+    @Transactional
+    public Map<String, Object> importGeoJson(byte[] content, String name) {
+        if (content == null || content.length == 0) throw new BizException("请选择 GeoJSON 文件");
+        if (name == null || name.isBlank()) name = "land.geojson";
         JsonNode root;
-        try (InputStream in = file.getInputStream()) {
-            root = objectMapper.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        try {
+            root = objectMapper.readTree(new String(content, StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new BizException("GeoJSON 文件解析失败，请检查文件格式");
         }

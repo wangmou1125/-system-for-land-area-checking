@@ -206,7 +206,7 @@ mysql -uroot -p < src/main/resources/db/schema.sql
 
 > 备份文件内已包含 `CREATE DATABASE land_check` 与 `USE land_check`，无需手动建库。
 >
-> 已有数据库升级：执行 `src/main/resources/db/migration/V2__optimize_constraints.sql`（唯一约束与索引），回滚脚本为同目录 `U2__optimize_constraints_rollback.sql`。
+> 已有数据库升级：按顺序执行 `src/main/resources/db/migration` 下的 `V2`、`V3` 脚本（唯一约束、查询索引、中心点索引），回滚脚本为同目录 `U2`、`U3`。
 
 ### 8.3 配置并启动后端
 
@@ -324,9 +324,10 @@ docker compose up -d --build
 | 认证 | `GET /api/auth/info`、`PUT /api/auth/profile`、`PUT /api/auth/password` | 当前用户信息、资料、改密 |
 | 公共 | `GET /api/public/configs`、`/notices`、`/health` | 登录前可访问的配置、公告、健康检查 |
 | 工作台 | `GET /api/dashboard` | 首页统计与图表数据 |
-| 地块 | `GET /api/plots`、`GET /api/plots/map`、`GET /api/plots/{id}` | 分页、地图数据、详情 |
+| 地块 | `GET /api/plots`、`GET /api/plots/map`、`GET /api/plots/{id}` | 分页、地图数据（支持 minLng/minLat/maxLng/maxLat 视口过滤）、详情 |
 | 地块 | `POST /api/plots`、`PUT /api/plots/{id}`、`DELETE /api/plots/{id}` | 新增、修改、逻辑删除 |
-| 地块 | `POST /api/plots/import` | 上传 GeoJSON 批量导入并自动核算 |
+| 地块 | `POST /api/plots/import` | 上传 GeoJSON 同步导入并自动核算 |
+| 地块 | `POST /api/plots/import/async`、`GET /api/plots/import/tasks/{taskId}` | 异步导入任务与进度查询 |
 | 地块 | `POST /api/plots/{id}/recalc` | 按拐点重新核算面积 |
 | 地块 | `GET/POST /api/plots/{id}/attachments`、`DELETE /api/plots/attachments/{id}` | 权属材料 |
 | 重叠 | `GET /api/plots/overlaps`、`POST /api/plots/detect-overlaps` | 查询/执行 JTS 重叠检测 |
@@ -385,7 +386,9 @@ docker compose up -d --build
 
 - **重叠检测**：JTS `STRtree` 空间索引先筛包围盒候选，再精确求交；只更新标记变化的地块。
 - **工作台**：总览、村组、地类、月度趋势、工单状态全部 SQL 聚合，最近记录按 id 批量回查，避免全表加载与 N+1。
-- **前端**：Element Plus 按需引入、ECharts 模块化注册、Leaflet Canvas 渲染与关键字防抖；构建后首屏 JS 约 570KB（gzip 192KB）。
+- **导入**：GeoJSON 导入提供异步任务（独立线程池 + 轮询），批量预加载地块/农户/村组；失败明细可导出 CSV。
+- **地图**：Leaflet Canvas 渲染、按视口增量加载、低缩放级别 Douglas-Peucker 抽稀、关键字防抖。
+- **前端**：Element Plus 按需引入、ECharts 模块化注册；构建后首屏 JS 约 570KB（gzip 192KB）。
 - **数据库**：高频查询已补索引，一对一档案已加唯一约束。
 
 ---

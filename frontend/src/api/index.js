@@ -45,7 +45,7 @@ export const api = {
   dashboard: () => http.get('/dashboard'),
 
   plotPage: (params) => http.get('/plots', { params }),
-  plotMap: () => http.get('/plots/map'),
+  plotMap: (params) => http.get('/plots/map', { params }),
   plotDetail: (id) => http.get(`/plots/${id}`),
   plotSave: (data) => http.post('/plots', data),
   plotUpdate: (id, data) => http.put(`/plots/${id}`, data),
@@ -56,6 +56,12 @@ export const api = {
     fd.append('file', file)
     return http.post('/plots/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
+  plotImportAsync: (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return http.post('/plots/import/async', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  plotImportTask: (taskId) => http.get(`/plots/import/tasks/${taskId}`),
   plotAttachments: (id) => http.get(`/plots/${id}/attachments`),
   uploadPlotAttachment: (id, file, type, remark) => {
     const fd = new FormData()
