@@ -2,7 +2,7 @@
 
 > 基于地块拐点坐标（GeoJSON）自动核算耕地面积，与确权登记面积比对并标记异常、检测地块重叠冲突的 **WebGIS 全栈毕业设计项目**。
 >
-> 后续优化与答辩准备计划见 [TODO.md](TODO.md)；数据库审查与整改建议见 [docs/db-review.md](docs/db-review.md)。
+> 后续优化与答辩准备计划见 [TODO.md](TODO.md)；数据库审查与整改建议见 [docs/database/review.md](docs/database/review.md)。
 
 - 后端：Spring Boot 3 + MyBatis-Plus + MySQL
 - 前端：Vue 3 + Element Plus + Leaflet + ECharts
@@ -99,12 +99,23 @@
 ```
 land-check/
 ├── pom.xml                              # Maven 构建，Spring Boot 3 + JTS + MyBatis-Plus
-├── land_check_backup_20261201.sql       # 演示库备份（建库建表 + 演示数据）
-├── uploads/                             # 上传文件根目录（app.upload-path）
-│   └── sample/                          # 演示用权属材料 txt
-├── tools/                               # 数据初始化辅助脚本（Node.js）
+├── README.md / TODO.md                   # 项目说明与优化待办
+├── .editorconfig / .gitattributes        # 编码、换行、缩进规范
+├── .gitignore / .dockerignore            # 忽略构建产物、依赖与本地配置
+├── docs/                                # 项目文档
+│   ├── README.md                        # 文档索引
+│   └── database/
+│       ├── review.md                    # 数据库审查报告
+│       └── land_check_backup_20261201.sql  # 演示库备份（建库建表 + 演示数据）
+├── deploy/                              # 容器化部署
+│   ├── Dockerfile                       # 前端构建 + 后端打包多阶段镜像
+│   ├── docker-compose.yml               # MySQL 8 + 应用
+│   └── README.md
+├── scripts/                             # 数据初始化与切片下载脚本（Node.js）
 │   ├── seed.js                          # 由 land.geojson 生成演示业务数据
 │   └── download-tiles.js                # 下载高德卫星切片供离线地图使用
+├── uploads/                             # 上传文件根目录（app.upload-path）
+│   └── sample/                          # 演示用权属材料 txt
 ├── frontend/                            # Vue 3 前端工程
 │   ├── index.html
 │   ├── vite.config.js                   # 端口 5173，代理 /api、/uploads；构建输出到后端 static
@@ -118,8 +129,9 @@ land-check/
 │       ├── views/                       # 业务页面（Dashboard、MapView、PlotList…）
 │       │   └── admin/                   # 系统管理页面（用户、区划、字典、配置、公告、日志）
 │       └── components/                  # 地块详情抽屉、表单、核查、反馈弹窗
-└── src/main/
-    ├── java/com/land/landcheck/
+├── .github/workflows/ci.yml             # CI：后端编译/单测 + 前端构建
+└── src/
+    ├── main/java/com/land/landcheck/
     │   ├── LandCheckApplication.java
     │   ├── common/                      # Result、JwtUtil、AuthContext、BizException、RequireRole
     │   ├── config/                      # 拦截器、WebMvc、Jackson、MyBatis-Plus、全局异常
@@ -129,10 +141,12 @@ land-check/
     │   ├── entity/                      # 20 个实体
     │   ├── dto/                         # 请求对象
     │   └── util/                        # GeoUtil、CodeUtil
-    └── resources/
-        ├── application.properties       # 数据源、JWT、上传路径等
-        ├── db/schema.sql                # 建库建表脚本（20 张表）
-        └── static/                      # 前端构建产物（含 tiles），随 Jar 发布
+    ├── main/resources/
+    │   ├── application.properties       # 数据源、JWT、上传路径等
+    │   ├── db/schema.sql                # 建库建表脚本（20 张表）
+    │   ├── db/migration/                # V2 迁移与 U2 回滚脚本
+    │   └── static/                      # 前端构建产物（含 tiles），随 Jar 发布
+    └── test/java/com/land/landcheck/util/GeoUtilTest.java  # 面积/坐标工具单测
 ```
 
 ---
@@ -181,7 +195,7 @@ land-check/
 方式一：直接导入仓库内的演示备份（推荐，含建库、建表与演示数据）
 
 ```bash
-mysql -uroot -p < land_check_backup_20261201.sql
+mysql -uroot -p < docs/database/land_check_backup_20261201.sql
 ```
 
 方式二：只建结构，数据另行生成
@@ -251,15 +265,24 @@ java -jar target/land-check-0.0.1-SNAPSHOT.jar
 | 角色 | 账号来源 | 账号 |
 | --- | --- | --- |
 | 管理员 | 备份 SQL | `赵建国` |
-| 管理员 | `tools/seed.js` | `admin` |
+| 管理员 | `scripts/seed.js` | `admin` |
 | 核查员 | 备份 SQL | `刘志强`、`王海燕` |
-| 核查员 | `tools/seed.js` | `inspector01`、`inspector02` |
+| 核查员 | `scripts/seed.js` | `inspector01`、`inspector02` |
 | 农户 | 备份 SQL | `周守田`、`张福生` 等 20 人 |
-| 农户 | `tools/seed.js` | `farmer01` ~ `farmer20` |
+| 农户 | `scripts/seed.js` | `farmer01` ~ `farmer20` |
 
-> 仓库内备份 SQL 的 `username` 字段为姓名，因此登录名就是姓名；若用 `tools/seed.js` 初始化，则使用 `admin` / `inspector01` / `farmer01` 这类账号。以 `sys_user` 表实际数据为准。
+> 仓库内备份 SQL 的 `username` 字段为姓名，因此登录名就是姓名；若用 `scripts/seed.js` 初始化，则使用 `admin` / `inspector01` / `farmer01` 这类账号。以 `sys_user` 表实际数据为准。
 
 ---
+
+### 8.7 Docker 一键部署
+
+```bash
+cd deploy
+docker compose up -d --build
+```
+
+首次启动会自动执行 `src/main/resources/db/schema.sql` 建库建表，应用默认映射 8080 端口；数据库口令、JWT 密钥等通过环境变量覆盖，详见 [deploy/README.md](deploy/README.md)。
 
 ## 九、配置说明
 
@@ -363,10 +386,10 @@ java -jar target/land-check-0.0.1-SNAPSHOT.jar
 ## 十二、离线卫星切片
 
 - 系统默认使用**本地离线瓦片** `/tiles/{z}/{x}/{y}.jpg`（高德卫星 style=6，GCJ-02，z=13~18），存放在 `frontend/public/tiles`，构建时复制到后端 `static/tiles`。
-- 如需更换区域或补充层级，可编辑 `tools/download-tiles.js` 中的 `bbox`、`zooms`，在该目录执行：
+- 如需更换区域或补充层级，可编辑 `scripts/download-tiles.js` 中的 `bbox`、`zooms`，在该目录执行：
 
 ```bash
-cd tools
+cd scripts
 npm install
 node download-tiles.js
 ```
@@ -375,7 +398,7 @@ node download-tiles.js
 
 ---
 
-## 十三、辅助脚本（tools/）
+## 十三、辅助脚本（scripts/）
 
 | 脚本 | 用途 | 注意 |
 | --- | --- | --- |
@@ -383,7 +406,7 @@ node download-tiles.js
 | `download-tiles.js` | 按 bbox 下载 z13~z18 高德卫星切片到 `frontend/public/tiles` | 需要外网，失败自动重试 |
 
 ```bash
-cd tools
+cd scripts
 npm install
 node seed.js
 ```
@@ -402,7 +425,7 @@ node seed.js
 开发模式请通过 `http://localhost:5173` 访问并确认 Vite 代理指向 8080；生产模式确认前端已构建到 `src/main/resources/static` 且后端已重启。
 
 **Q4：地图空白或瓦片 404？**
-检查 `static/tiles`（或 `frontend/public/tiles`）是否存在对应层级目录；缺失时运行 `tools/download-tiles.js`，或临时改用在线底图。
+检查 `static/tiles`（或 `frontend/public/tiles`）是否存在对应层级目录；缺失时运行 `scripts/download-tiles.js`，或临时改用在线底图。
 
 **Q5：导入 GeoJSON 提示"仅支持 Polygon 类型"？**
 请使用 `Polygon`/`MultiPolygon`，坐标顺序为 `[经度, 纬度]`，首尾点可不闭合（系统自动闭合），且至少 3 个拐点。

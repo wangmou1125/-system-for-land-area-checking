@@ -1,5 +1,5 @@
 {
-  "name": "tools",
+  "name": "land-check-scripts",
   "version": "1.0.0",
   "description": "",
   "main": "download-tiles.js",

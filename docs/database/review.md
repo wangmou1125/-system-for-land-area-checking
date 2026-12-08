@@ -1,7 +1,7 @@
 # 数据库表结构审查报告
 
 - **审查日期**：2026-12-08
-- **审查对象**：`src/main/resources/db/schema.sql`、`land_check_backup_20261201.sql`、本地 `land_check` 库（MySQL 8.0.46）
+- **审查对象**：`src/main/resources/db/schema.sql`、`docs/database/land_check_backup_20261201.sql`、本地 `land_check` 库（MySQL 8.0.46）
 - **审查方法**：建表脚本与线上库逐列/逐索引比对、实体字段映射核对、数据完整性 SQL、典型查询执行计划
 - **整改状态（2026-12-08）**：P0-1（删除用户引用校验）、P0-3（一对一唯一键）、P1-1（索引）已落地；数据库已执行 `V2__optimize_constraints.sql`，`U2` 回滚脚本已在本地验证
 

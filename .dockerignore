@@ -1,0 +1,11 @@
+.git
+.github
+.idea
+.vscode
+target
+docs
+scripts
+uploads
+src/main/resources/static
+*.md
+frontend/node_modules
