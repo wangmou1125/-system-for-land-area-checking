@@ -6,8 +6,10 @@ const bcrypt = require('bcryptjs');
 
 const GJ = 'D:/毕设/land.geojson';
 const UPLOAD = path.resolve(__dirname, '../uploads');
+const DB_PASSWORD = process.env.DB_PASSWORD || '';
 const R = 6378137;
 
+// 仅用于生成演示数据；运行时面积以后端 GeoUtil 为准，调整公式时需同步
 function ringAreaMu(coords) {
   let s = 0;
   for (let i = 0; i < coords.length - 1; i++) {
@@ -26,7 +28,7 @@ const d = (n) => Math.round(n * 10000) / 10000;
 const fmt = (dt) => dt.toISOString().slice(0, 19).replace('T', ' ');
 
 (async () => {
-  const db = await mysql.createConnection({ host: '127.0.0.1', user: 'root', password: '123456', database: 'land_check', charset: 'utf8mb4', multipleStatements: true });
+  const db = await mysql.createConnection({ host: '127.0.0.1', user: 'root', password: DB_PASSWORD, database: 'land_check', charset: 'utf8mb4', multipleStatements: true });
   const gj = JSON.parse(fs.readFileSync(GJ, 'utf8'));
   const pwd = bcrypt.hashSync('123456', 10);
 

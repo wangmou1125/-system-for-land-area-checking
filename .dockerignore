@@ -4,6 +4,7 @@
 .vscode
 target
 docs
+config
 scripts
 uploads
 src/main/resources/static

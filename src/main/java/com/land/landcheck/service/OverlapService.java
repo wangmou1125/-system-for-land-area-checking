@@ -35,6 +35,29 @@ public class OverlapService {
     private final PlotMapper plotMapper;
 
     /**
+     * 查询当前已被标记为重叠冲突的地块（只读，不触发检测）。
+     *
+     * @return 冲突地块的基础信息与冲突说明
+     */
+    public List<Map<String, Object>> listMarked() {
+        List<Plot> plots = plotMapper.selectList(new LambdaQueryWrapper<Plot>()
+                .eq(Plot::getIsDeleted, 0)
+                .eq(Plot::getOverlapFlag, 1)
+                .orderByDesc(Plot::getId));
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Plot p : plots) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.getId());
+            m.put("plotCode", p.getPlotCode());
+            m.put("ownerName", p.getOwnerName());
+            m.put("villageGroup", p.getVillageGroup());
+            m.put("overlapInfo", p.getOverlapInfo());
+            list.add(m);
+        }
+        return list;
+    }
+
+    /**
      * 执行全量重叠检测并回写地块标记。
      *
      * <p>步骤：读取全部未删除地块 → 解析几何（无效面用 buffer(0) 修复）

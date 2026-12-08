@@ -4,7 +4,6 @@ import com.land.landcheck.common.Result;
 import com.land.landcheck.dto.LoginReq;
 import com.land.landcheck.dto.PasswordReq;
 import com.land.landcheck.dto.ProfileReq;
-import com.land.landcheck.service.LogService;
 import com.land.landcheck.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,6 @@ import java.util.Map;
 public class AuthController {
 
     private final UserService userService;
-    private final LogService logService;
 
     /**
      * 账号密码登录，成功返回 token 与用户信息。
@@ -46,7 +44,7 @@ public class AuthController {
      * 修改个人资料。
      */
     @PutMapping("/profile")
-    public Result<Void> profile(@RequestBody ProfileReq req) {
+    public Result<Void> profile(@Valid @RequestBody ProfileReq req) {
         userService.updateProfile(req);
         return Result.ok();
     }
@@ -61,11 +59,11 @@ public class AuthController {
     }
 
     /**
-     * 退出登录：仅记录操作日志，服务端不维护会话。
+     * 退出登录：递增令牌版本，旧令牌立即失效。
      */
     @PostMapping("/logout")
     public Result<Void> logout() {
-        logService.record("系统登录", "退出系统", "POST", null);
+        userService.logout();
         return Result.ok();
     }
 }

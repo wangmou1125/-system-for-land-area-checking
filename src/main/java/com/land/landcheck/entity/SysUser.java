@@ -23,6 +23,16 @@ public class SysUser {
     private String role;
     private String avatar;
     private Integer status;
+
+    /** 连续登录失败次数 */
+    private Integer failedAttempts;
+
+    /** 锁定截止时间 */
+    private LocalDateTime lockedUntil;
+
+    /** 令牌版本，改密/登出后递增使旧令牌失效 */
+    private Integer tokenVersion;
+
     private LocalDateTime lastLoginTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

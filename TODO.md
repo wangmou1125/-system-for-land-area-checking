@@ -18,12 +18,15 @@
 - [x] 数据库唯一约束与查询索引（V2 迁移）
 - [x] 目录规范化：docs / deploy / scripts / CI / 单元测试
 - [x] P1 核心性能优化：STRtree、SQL 聚合、索引、按需引入、N+1 修复
+- [x] P0 安全与正确性：只读 GET、登录锁定/令牌失效、参数校验、上传校验、异常与配置收敛
 
 ---
 
 ## 1. P0：正确性与安全
 
 ### 1.1 修复 GET 接口写库
+
+> **状态：已完成**：GET 只返回已标记冲突地块，检测统一走 POST，并加事务。
 
 - **现状**：`GET /api/plots/overlaps` 调用 `OverlapService.detect()`，内部会 `updateById` 回写地块重叠标记。GET 非幂等，刷新页面、预取、爬虫都会触发全量重算。
 - **位置**：[PlotController.java](src/main/java/com/land/landcheck/controller/PlotController.java)、[OverlapService.java](src/main/java/com/land/landcheck/service/OverlapService.java)
@@ -35,6 +38,8 @@
 - **预估**：0.5 天
 
 ### 1.2 重叠检测性能与实现
+
+> **状态：已完成**：P1 阶段已改为 STRtree 索引，去掉循环内查找并加事务。
 
 - **现状**：全量两两比较 O(n²)；候选对里还用 `plots.stream().filter` 线性找对象；每个地块单独 `updateById`；无事务。
 - **位置**：[OverlapService.java](src/main/java/com/land/landcheck/service/OverlapService.java)
@@ -48,6 +53,8 @@
 
 ### 1.3 支持 MultiPolygon 与内环
 
+> **状态：部分完成**：当前明确拒绝 MultiPolygon 与内环，避免静默截断造成错误面积；完整支持需要几何存储与编辑改造。
+
 - **现状**：`GeoUtil.parseRing` 对 MultiPolygon 只取第一个面，内环（洞）直接丢弃，`toGeoJson` 永远写回单外环 Polygon。带洞地块面积会偏大，二次编辑后数据不可逆。
 - **位置**：[GeoUtil.java](src/main/java/com/land/landcheck/util/GeoUtil.java)、[PlotService.java](src/main/java/com/land/landcheck/service/PlotService.java)
 - **改法**：
@@ -59,12 +66,16 @@
 
 ### 1.4 统一面积公式
 
+> **状态：已完成**：前端改为调用后端 `/plots/calc-area`，运行时以 GeoUtil 为唯一口径；`scripts/seed.js` 仅用于生成演示数据。
+
 - **现状**：同一球面公式存在三份实现：`GeoUtil`、`scripts/seed.js`、`frontend/src/utils/geo.js`，改一处容易造成三处不一致。
 - **改法**：以后端为唯一权威；前端只用于表单预览并注明“以后端结果为准”；种子脚本直接复用同一公式或调用导入接口。
 - **验收**：同一 GeoJSON 在前端预览、后端入库、种子数据中的面积误差 < 0.01 亩。
 - **预估**：0.5 天
 
 ### 1.5 登录安全加固
+
+> **状态：已完成**：连续 5 次失败锁定 15 分钟；JWT 增加 token_version，登出/改密/重置/禁用后旧令牌失效；密钥外置。
 
 - **现状**：无失败次数限制/锁定；`logout` 只写日志，JWT 仍然有效；密钥与数据库口令硬编码在配置里。
 - **位置**：[UserService.java](src/main/java/com/land/landcheck/service/UserService.java)、[AuthController.java](src/main/java/com/land/landcheck/controller/AuthController.java)、[application.properties](src/main/resources/application.properties)
@@ -78,12 +89,16 @@
 
 ### 1.6 请求参数校验
 
+> **状态：已完成**：PlotSaveReq/VerifyReq/FeedbackReq/HandleReq/UserSaveReq/ProfileReq 已加校验注解，控制器启用 @Valid。
+
 - **现状**：除登录、改密外，`PlotSaveReq`、`VerifyReq`、`FeedbackReq` 等基本没有校验注解，依赖 Service 零散判断。
 - **改法**：DTO 加 `@NotBlank/@NotNull/@DecimalMin/@Size`，Controller 加 `@Validated`，统一由全局异常处理器返回 400。
 - **验收**：提交空坐标、负面积、超长标题均返回明确字段错误。
 - **预估**：0.5 天
 
 ### 1.7 上传安全
+
+> **状态：已完成**：扩展名白名单 + 文件头校验，拦截改扩展名的非图片/文档。
 
 - **现状**：仅按扩展名白名单校验，文件内容可伪造；任意登录用户可调用上传接口。
 - **位置**：[FileService.java](src/main/java/com/land/landcheck/service/FileService.java)、[FileController.java](src/main/java/com/land/landcheck/controller/FileController.java)
@@ -93,6 +108,8 @@
 
 ### 1.8 异常信息与跨域收敛
 
+> **状态：已完成**：未知异常只返回统一提示；CORS 改为白名单配置。
+
 - **现状**：全局异常把原始 `e.getMessage()` 返回前端；CORS 允许所有来源。
 - **位置**：[GlobalExceptionHandler.java](src/main/java/com/land/landcheck/config/GlobalExceptionHandler.java)、[WebConfig.java](src/main/java/com/land/landcheck/config/WebConfig.java)
 - **改法**：生产环境返回统一话术，详细堆栈只写日志；CORS 白名单化。
@@ -100,6 +117,8 @@
 - **预估**：0.5 天
 
 ### 1.9 配置与仓库卫生
+
+> **状态：已完成**：数据库口令与 JWT 密钥移入 gitignore 的 config/local.properties，并支持环境变量；清理空代码块。
 
 - [ ] 把数据库口令移入 `application-local.properties`（加入 `.gitignore`）或用环境变量
 - [ ] 确认根目录多出的 `package-lock.json` 是否为误生成，是则删除

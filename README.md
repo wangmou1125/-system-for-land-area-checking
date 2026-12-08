@@ -47,6 +47,14 @@
 
 鉴权方式：登录成功后签发 JWT（HS256，默认 168 小时），前端在请求头携带 `Authorization: Bearer <token>`。后端通过拦截器校验令牌，并用 `@RequireRole` 注解做接口级角色控制；农户查询地块时自动追加本人过滤条件。
 
+### 安全设计
+
+- 密码使用 BCrypt 存储；连续 5 次登录失败锁定 15 分钟。
+- JWT 携带 `token_version`，登出、改密、管理员重置密码或禁用账号后旧令牌立即失效。
+- 上传文件同时校验扩展名与文件头，拦截改名绕过的非法文件。
+- 未知异常只返回统一提示，详细堆栈写日志；CORS 默认仅允许本地开发端口。
+- 数据库口令与 JWT 密钥放在 `config/local.properties`（已忽略）或环境变量中。
+
 ---
 
 ## 四、技术栈
@@ -206,23 +214,29 @@ mysql -uroot -p < src/main/resources/db/schema.sql
 
 > 备份文件内已包含 `CREATE DATABASE land_check` 与 `USE land_check`，无需手动建库。
 >
-> 已有数据库升级：按顺序执行 `src/main/resources/db/migration` 下的 `V2`、`V3` 脚本（唯一约束、查询索引、中心点索引），回滚脚本为同目录 `U2`、`U3`。
+> 已有数据库升级：按顺序执行 `src/main/resources/db/migration` 下的 `V2`、`V3`、`V4` 脚本（唯一约束、查询索引、中心点索引、登录安全字段），回滚脚本为同目录 `U2`–`U4`。
 
 ### 8.3 配置并启动后端
 
-按实际环境修改 [`application.properties`](src/main/resources/application.properties)：
+复制本地配置模板并填写真实值（`config/local.properties` 已被 `.gitignore` 忽略）：
 
-```properties
-spring.datasource.url=jdbc:mysql://127.0.0.1:3306/land_check?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-spring.datasource.username=root
-spring.datasource.password=你的MySQL密码
-
-app.upload-path=./uploads
-app.jwt-secret=land-check-2026-graduation-project-secret-key
-app.jwt-expire-hours=168
+```bash
+cp config/local.properties.example config/local.properties
 ```
 
-> 仓库中的 `application.properties` 已填写本机开发用的数据库口令，换机器后请改为自己的 MySQL 口令；生产环境建议用环境变量或多 profile 覆盖，不要把真实口令提交到仓库。
+```properties
+# config/local.properties
+spring.datasource.password=你的MySQL密码
+app.jwt-secret=至少32位的随机字符串
+```
+
+也可以直接用环境变量覆盖：
+
+```bash
+DB_PASSWORD=你的MySQL密码 JWT_SECRET=至少32位的随机字符串 mvn spring-boot:run
+```
+
+> `application.properties` 只保留 `${DB_PASSWORD:}`、`${JWT_SECRET:}` 占位与环境默认值，不再包含真实口令；部署时请通过环境变量或本地配置文件注入。
 
 启动：
 
@@ -329,8 +343,9 @@ docker compose up -d --build
 | 地块 | `POST /api/plots/import` | 上传 GeoJSON 同步导入并自动核算 |
 | 地块 | `POST /api/plots/import/async`、`GET /api/plots/import/tasks/{taskId}` | 异步导入任务与进度查询 |
 | 地块 | `POST /api/plots/{id}/recalc` | 按拐点重新核算面积 |
+| 地块 | `POST /api/plots/calc-area` | 按拐点文本预览面积（后端统一口径） |
 | 地块 | `GET/POST /api/plots/{id}/attachments`、`DELETE /api/plots/attachments/{id}` | 权属材料 |
-| 重叠 | `GET /api/plots/overlaps`、`POST /api/plots/detect-overlaps` | 查询/执行 JTS 重叠检测 |
+| 重叠 | `GET /api/plots/overlaps`、`POST /api/plots/detect-overlaps` | 只读查询已标记冲突 / 执行 JTS 重叠检测 |
 | 任务 | `GET/POST /api/tasks`、`GET /api/tasks/{id}`、`PUT /api/tasks/{id}/status`、`GET /api/tasks/{id}/logs` | 任务与流转日志 |
 | 核查 | `GET/POST /api/verify-records` | 核查记录查询与提交 |
 | 反馈 | `GET/POST /api/feedback`、`GET /api/feedback/{id}`、`POST /api/feedback/{id}/reply`、`PUT /api/feedback/{id}/handle` | 异议工单 |
@@ -412,7 +427,7 @@ node download-tiles.js
 
 | 脚本 | 用途 | 注意 |
 | --- | --- | --- |
-| `seed.js` | 读取 `D:/毕设/land.geojson`，生成区划、账号、农户、地块、任务、核查、反馈等演示数据 | 脚本内路径与数据库口令为硬编码，运行前需按本机环境修改；会写入 `land_check` 库 |
+| `seed.js` | 读取 `D:/毕设/land.geojson`，生成区划、账号、农户、地块、任务、核查、反馈等演示数据 | 脚本内 GeoJSON 路径为硬编码；数据库口令从 `DB_PASSWORD` 环境变量读取；会写入 `land_check` 库 |
 | `download-tiles.js` | 按 bbox 下载 z13~z18 高德卫星切片到 `frontend/public/tiles` | 需要外网，失败自动重试 |
 
 ```bash

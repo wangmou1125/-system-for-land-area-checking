@@ -35,8 +35,8 @@ public final class GeoUtil {
     /**
      * 从 GeoJSON 几何对象解析外环拐点。
      *
-     * <p>支持 Polygon 与 MultiPolygon，但 MultiPolygon 只取第一个面，
-     * 内环（洞）会被忽略，这是当前实现的已知限制。</p>
+     * <p>当前仅支持单外环 Polygon；MultiPolygon 与内环（洞）会被明确拒绝，
+     * 避免静默截断导致面积错误。完整的多部件支持需要配套的几何存储改造。</p>
      *
      * @param geometry GeoJSON geometry 节点
      * @return 已闭合的拐点数组，每个元素为 [经度, 纬度]
@@ -47,9 +47,15 @@ public final class GeoUtil {
         JsonNode coords = geometry.path("coordinates");
         if ("MultiPolygon".equals(type)) {
             if (!coords.isArray() || coords.isEmpty()) throw new BizException("地块几何数据为空");
+            if (coords.size() > 1) {
+                throw new BizException("暂不支持多部件地块（MultiPolygon），请拆分为多个地块后导入");
+            }
             coords = coords.get(0);
         } else if (!"Polygon".equals(type)) {
             throw new BizException("仅支持 Polygon 类型的地块");
+        }
+        if (coords.size() > 1) {
+            throw new BizException("暂不支持带内环（洞）的地块，请先拆分");
         }
         if (!coords.isArray() || coords.isEmpty() || !coords.get(0).isArray()) throw new BizException("地块坐标格式不正确");
         JsonNode ringNode = coords.get(0);

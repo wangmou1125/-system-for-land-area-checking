@@ -11,6 +11,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.nio.file.Paths;
+import java.util.Arrays;
 
 /**
  * Web 层配置：鉴权拦截、跨域、上传目录映射与密码编码器。
@@ -26,6 +27,10 @@ public class WebConfig implements WebMvcConfigurer {
      */
     @Value("${app.upload-path:./uploads}")
     private String uploadPath;
+
+    /** 允许跨域的来源，多个用逗号分隔；生产环境按实际域名配置 */
+    @Value("${app.cors-allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+    private String corsAllowedOrigins;
 
     /**
      * BCrypt 密码编码器，登录校验与新增用户共用。
@@ -46,14 +51,16 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 开发期跨域配置。
-     *
-     * <p>注意：当前允许所有来源，生产环境应收敛为前端实际域名。</p>
+     * 跨域配置：默认仅允许本地 Vite 开发端口，生产环境通过配置覆盖。
      */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        String[] origins = Arrays.stream(corsAllowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
         registry.addMapping("/**")
-                .allowedOriginPatterns("*")
+                .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .maxAge(3600);

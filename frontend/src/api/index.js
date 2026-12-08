@@ -51,6 +51,7 @@ export const api = {
   plotUpdate: (id, data) => http.put(`/plots/${id}`, data),
   plotDelete: (id) => http.delete(`/plots/${id}`),
   plotRecalc: (id) => http.post(`/plots/${id}/recalc`),
+  plotCalcArea: (coords) => http.post('/plots/calc-area', { coords }),
   plotImport: (file) => {
     const fd = new FormData()
     fd.append('file', file)

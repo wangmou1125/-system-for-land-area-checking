@@ -8,6 +8,7 @@ import com.land.landcheck.dto.HandleReq;
 import com.land.landcheck.entity.FeedbackReply;
 import com.land.landcheck.entity.FeedbackTicket;
 import com.land.landcheck.service.FeedbackService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,7 +38,7 @@ public class FeedbackController {
 
     @PostMapping
     @RequireRole("FARMER")
-    public Result<FeedbackTicket> create(@RequestBody FeedbackReq req) {
+    public Result<FeedbackTicket> create(@Valid @RequestBody FeedbackReq req) {
         return Result.ok(feedbackService.create(req));
     }
 
@@ -49,7 +50,7 @@ public class FeedbackController {
 
     @PutMapping("/{id}/handle")
     @RequireRole({"ADMIN", "INSPECTOR"})
-    public Result<Void> handle(@PathVariable Long id, @RequestBody HandleReq req) {
+    public Result<Void> handle(@PathVariable Long id, @Valid @RequestBody HandleReq req) {
         feedbackService.handle(id, req);
         return Result.ok();
     }

@@ -71,10 +71,10 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import { areaMu, center, parseCoordsText, ringToText } from '../utils/geo'
+import { center, parseCoordsText, ringToText } from '../utils/geo'
 import { num, rate, rateClass } from '../utils/format'
 
 const props = defineProps({
@@ -112,14 +112,39 @@ const rules = {
   }]
 }
 
+const previewArea = ref(0)
+let previewTimer = null
+
 const preview = computed(() => {
-  const ring = parseCoordsText(form.coords)
-  if (ring.length < 3) return { area: 0, rate: 0, abnormal: false }
-  const a = areaMu(ring)
+  const a = previewArea.value
+  if (!a || a <= 0) return { area: 0, rate: 0, abnormal: false }
   const confirm = form.confirmArea && Number(form.confirmArea) > 0 ? Number(form.confirmArea) : a
   const r = confirm > 0 ? ((a - confirm) / confirm) * 100 : 0
   return { area: a, rate: r, abnormal: Math.abs(r) > 3 }
 })
+
+/**
+ * 面积预览统一调用后端 /plots/calc-area，避免前端维护第二套公式。
+ */
+function schedulePreview() {
+  clearTimeout(previewTimer)
+  const ring = parseCoordsText(form.coords)
+  if (ring.length < 3) {
+    previewArea.value = 0
+    return
+  }
+  previewTimer = setTimeout(async () => {
+    try {
+      const data = await api.plotCalcArea(form.coords)
+      previewArea.value = Number(data?.area) || 0
+    } catch (e) {
+      previewArea.value = 0
+    }
+  }, 300)
+}
+
+watch(() => form.coords, schedulePreview)
+onBeforeUnmount(() => clearTimeout(previewTimer))
 const confirmValue = computed(() => (form.confirmArea && Number(form.confirmArea) > 0 ? Number(form.confirmArea) : preview.value.area))
 
 watch(() => props.modelValue, async (open) => {

@@ -43,10 +43,6 @@ public class VerifyService {
      */
     public Page<Map<String, Object>> taskPage(int pageNum, int pageSize, String status, String keyword, Long plotId) {
         LambdaQueryWrapper<VerifyTask> q = new LambdaQueryWrapper<>();
-        LoginUser user = AuthContext.require();
-        if ("INSPECTOR".equals(user.getRole()) && user.getInspectorId() != null) {
-            // 核查人员可查看全部任务，但默认自己的排在前面
-        }
         if (status != null && !status.isBlank()) q.eq(VerifyTask::getStatus, status);
         if (plotId != null) q.eq(VerifyTask::getPlotId, plotId);
         if (keyword != null && !keyword.isBlank()) {

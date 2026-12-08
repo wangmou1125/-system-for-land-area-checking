@@ -11,6 +11,7 @@ import com.land.landcheck.entity.PlotAttachment;
 import com.land.landcheck.service.ImportTaskService;
 import com.land.landcheck.service.OverlapService;
 import com.land.landcheck.service.PlotService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -74,15 +75,14 @@ public class PlotController {
     }
 
     /**
-     * 查询当前已有的重叠冲突地块对。
+     * 查询当前已标记的重叠冲突地块（只读）。
      *
-     * <p>注意：该方法会触发一次全量检测并回写标记，属于历史实现，
-     * 严格来说 GET 不应产生写操作，后续应拆分为只读查询。</p>
+     * <p>检测与回写统一走 POST /detect-overlaps，GET 不再产生写操作。</p>
      */
     @GetMapping("/overlaps")
     @RequireRole({"ADMIN", "INSPECTOR"})
     public Result<List<Map<String, Object>>> overlaps() {
-        return Result.ok(overlapService.detect());
+        return Result.ok(overlapService.listMarked());
     }
 
     /**
@@ -107,7 +107,7 @@ public class PlotController {
      */
     @PostMapping
     @RequireRole({"ADMIN", "INSPECTOR"})
-    public Result<Plot> save(@RequestBody PlotSaveReq req) {
+    public Result<Plot> save(@Valid @RequestBody PlotSaveReq req) {
         return Result.ok(plotService.save(req));
     }
 
@@ -116,7 +116,7 @@ public class PlotController {
      */
     @PutMapping("/{id}")
     @RequireRole({"ADMIN", "INSPECTOR"})
-    public Result<Plot> update(@PathVariable Long id, @RequestBody PlotSaveReq req) {
+    public Result<Plot> update(@PathVariable Long id, @Valid @RequestBody PlotSaveReq req) {
         req.setId(id);
         return Result.ok(plotService.save(req));
     }
@@ -156,6 +156,15 @@ public class PlotController {
     @RequireRole({"ADMIN", "INSPECTOR"})
     public Result<ImportTaskState> importTask(@PathVariable String taskId) {
         return Result.ok(importTaskService.get(taskId, AuthContext.require()));
+    }
+
+    /**
+     * 按拐点文本预览面积，前端表单使用。
+     */
+    @PostMapping("/calc-area")
+    @RequireRole({"ADMIN", "INSPECTOR"})
+    public Result<Map<String, Object>> calcArea(@Valid @RequestBody PlotSaveReq req) {
+        return Result.ok(plotService.calcArea(req.getCoords()));
     }
 
     /**
