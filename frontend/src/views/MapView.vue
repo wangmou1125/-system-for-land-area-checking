@@ -73,7 +73,7 @@ import L from 'leaflet'
 import { api } from '../api'
 import { isAdmin, isFarmer, isInspector } from '../store/auth'
 import { areaStatus, num, rate } from '../utils/format'
-import { bboxOfPlots, geometryToRings, simplifyRing } from '../utils/geo'
+import { bboxOfPlots, geometryToPolygons, simplifyRing } from '../utils/geo'
 import PlotDetailDrawer from '../components/PlotDetailDrawer.vue'
 import PlotFormDialog from '../components/PlotFormDialog.vue'
 import VerifyDialog from '../components/VerifyDialog.vue'
@@ -212,11 +212,15 @@ function render() {
   // 缩放级别较低时适当抽稀，减少 Canvas 绘制顶点
   const tolerance = zoom >= 17 ? 0 : zoom >= 16 ? 0.000015 : zoom >= 15 ? 0.00004 : 0.00008
   for (const plot of filteredPlots.value) {
-    for (const ring of geometryToRings(plot.geometry)) {
-      if (!ring || ring.length < 3) continue
-      const displayRing = tolerance > 0 ? simplifyRing(ring, tolerance) : ring
-      const safeRing = displayRing && displayRing.length >= 3 ? displayRing : ring
-      const latlngs = safeRing.map(([lng, lat]) => [lat, lng])
+    for (const polygon of geometryToPolygons(plot.geometry)) {
+      const latlngs = polygon
+        .map((ring) => {
+          const displayRing = tolerance > 0 ? simplifyRing(ring, tolerance) : ring
+          const safeRing = displayRing && displayRing.length >= 3 ? displayRing : ring
+          return safeRing.map(([lng, lat]) => [lat, lng])
+        })
+        .filter((ring) => ring.length >= 3)
+      if (!latlngs.length) continue
       const layer = L.polygon(latlngs, baseStyle(plot))
       layer.__plot = plot
       eachLayer(plot, layer)

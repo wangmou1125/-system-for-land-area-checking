@@ -7,8 +7,6 @@ import com.land.landcheck.util.GeoUtil;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.index.strtree.STRtree;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +26,6 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class OverlapService {
-    private static final GeometryFactory GF = new GeometryFactory();
     private static final double MIN_OVERLAP_M2 = 5.0;
     private static final double MIN_RATIO = 0.2;
 
@@ -79,7 +76,7 @@ public class OverlapService {
                     if (!g.isValid()) g = g.buffer(0);
                     geoms.put(p.getId(), g);
                     plotById.put(p.getId(), p);
-                    areas.put(p.getId(), GeoUtil.areaMu(GeoUtil.parseRing(p.getGeom())) * 666.6666667);
+                    areas.put(p.getId(), GeoUtil.areaMu(GeoUtil.parseGeometry(p.getGeom())) * 666.6666667);
                 }
             } catch (Exception ignored) {
                 // 单块几何损坏不影响其他地块检测
@@ -170,10 +167,6 @@ public class OverlapService {
      * 属于后续需要完善的点。</p>
      */
     private Geometry toGeometry(String geomJson) {
-        List<double[]> ring = GeoUtil.parseRing(geomJson);
-        Coordinate[] coords = new Coordinate[ring.size()];
-        for (int i = 0; i < ring.size(); i++) coords[i] = new Coordinate(ring.get(i)[0], ring.get(i)[1]);
-        Polygon polygon = GF.createPolygon(coords);
-        return polygon;
+        return GeoUtil.parseGeometry(geomJson);
     }
 }

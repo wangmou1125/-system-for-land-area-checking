@@ -13,6 +13,7 @@ import com.land.landcheck.mapper.*;
 import com.land.landcheck.util.CodeUtil;
 import com.land.landcheck.util.GeoUtil;
 import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.Geometry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -175,15 +176,25 @@ public class PlotService {
     }
 
     private Plot updatePlot(Plot old, PlotSaveReq req) {
-        List<double[]> ring = req.getCoords() == null || req.getCoords().isBlank() ? GeoUtil.parseRing(old.getGeom()) : GeoUtil.parseCoordText(req.getCoords());
+        Geometry geometry;
+        List<List<double[]>> rings;
+        if (req.getCoords() == null || req.getCoords().isBlank()) {
+            // 未提交坐标时保留原几何（支持 MultiPolygon 与内环）
+            geometry = GeoUtil.parseGeometry(old.getGeom());
+            rings = GeoUtil.outerRings(geometry);
+        } else {
+            List<double[]> ring = GeoUtil.parseCoordText(req.getCoords());
+            geometry = GeoUtil.polygonFromRing(ring);
+            rings = List.of(ring);
+        }
         String code = req.getPlotCode() == null || req.getPlotCode().isBlank() ? old.getPlotCode() : req.getPlotCode();
         if (!code.equals(old.getPlotCode()) && plotMapper.selectCount(new LambdaQueryWrapper<Plot>().eq(Plot::getPlotCode, code)) > 0)
             throw new BizException("地块编号已存在");
         String before = snapshot(old);
 
-        applyBase(old, req, ring, code, req.getChangeReason());
+        applyBase(old, req, geometry, code, req.getChangeReason(), null);
         plotMapper.updateById(old);
-        replaceVertices(old.getId(), ring);
+        replaceVertices(old.getId(), rings);
         String after = snapshot(old);
         if (!before.equals(after)) {
             PlotChange change = new PlotChange();
@@ -203,9 +214,10 @@ public class PlotService {
     private Plot insertPlot(PlotSaveReq req, List<double[]> ring, String code) {
         Plot plot = new Plot();
         plot.setIsDeleted(0);
-        applyBase(plot, req, ring, code, req.getChangeReason());
+        Geometry geometry = GeoUtil.polygonFromRing(ring);
+        applyBase(plot, req, geometry, code, req.getChangeReason(), null);
         plotMapper.insert(plot);
-        replaceVertices(plot.getId(), ring);
+        replaceVertices(plot.getId(), List.of(ring));
         logService.record("地块管理", "新增地块 " + code, "POST", null);
         return plot;
     }
@@ -217,15 +229,22 @@ public class PlotService {
      * 并按系统阈值判定异常状态；新增、编辑、重新核算与导入都复用该方法，保证口径一致。</p>
      */
     private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason) {
-        applyBase(plot, req, ring, code, reason, null);
+        applyBase(plot, req, GeoUtil.polygonFromRing(ring), code, reason, null);
     }
 
     /**
      * 面积核算重载：批量导入时直接传入已查出的农户，避免逐条主键查询。
      */
     private void applyBase(Plot plot, PlotSaveReq req, List<double[]> ring, String code, String reason, Farmer knownFarmer) {
-        double computed = round4(GeoUtil.areaMu(ring));
-        double[] center = GeoUtil.center(ring);
+        applyBase(plot, req, GeoUtil.polygonFromRing(ring), code, reason, knownFarmer);
+    }
+
+    /**
+     * 完整几何面积核算：Polygon/内环/ MultiPolygon 统一走这里。
+     */
+    private void applyBase(Plot plot, PlotSaveReq req, Geometry geometry, String code, String reason, Farmer knownFarmer) {
+        double computed = round4(GeoUtil.areaMu(geometry));
+        double[] center = GeoUtil.center(geometry);
         BigDecimal measured = BigDecimal.valueOf(computed);
         BigDecimal confirm = req.getConfirmArea() != null && req.getConfirmArea().compareTo(BigDecimal.ZERO) > 0
                 ? req.getConfirmArea().setScale(4, RoundingMode.HALF_UP) : measured;
@@ -255,7 +274,7 @@ public class PlotService {
         plot.setDiffArea(diff);
         plot.setDiffRate(rate);
         plot.setAreaStatus(abnormal ? "ABNORMAL" : "NORMAL");
-        plot.setGeom(GeoUtil.toGeoJson(ring));
+        plot.setGeom(GeoUtil.toGeoJson(geometry));
         plot.setCenterLng(BigDecimal.valueOf(center[0]).setScale(8, RoundingMode.HALF_UP));
         plot.setCenterLat(BigDecimal.valueOf(center[1]).setScale(8, RoundingMode.HALF_UP));
         plot.setAddress(req.getAddress() == null || req.getAddress().isBlank()
@@ -275,16 +294,18 @@ public class PlotService {
         return villages.stream().filter(v -> villageGroup.startsWith(v.getRegionName())).map(Region::getId).findFirst().orElse(null);
     }
 
-    private void replaceVertices(Long plotId, List<double[]> ring) {
+    private void replaceVertices(Long plotId, List<List<double[]>> rings) {
         vertexMapper.delete(new LambdaQueryWrapper<PlotVertex>().eq(PlotVertex::getPlotId, plotId));
         int seq = 1;
-        for (double[] p : ring) {
-            PlotVertex v = new PlotVertex();
-            v.setPlotId(plotId);
-            v.setSeq(seq++);
-            v.setLng(BigDecimal.valueOf(p[0]));
-            v.setLat(BigDecimal.valueOf(p[1]));
-            vertexMapper.insert(v);
+        for (List<double[]> ring : rings) {
+            for (double[] p : ring) {
+                PlotVertex v = new PlotVertex();
+                v.setPlotId(plotId);
+                v.setSeq(seq++);
+                v.setLng(BigDecimal.valueOf(p[0]));
+                v.setLat(BigDecimal.valueOf(p[1]));
+                vertexMapper.insert(v);
+            }
         }
     }
 
@@ -380,7 +401,8 @@ public class PlotService {
             JsonNode props = feature.path("properties");
             JsonNode geometry = feature.path("geometry");
             try {
-                List<double[]> ring = GeoUtil.parseRing(geometry);
+                Geometry geo = GeoUtil.parseGeometry(geometry);
+                List<List<double[]>> rings = GeoUtil.outerRings(geo);
                 String baseCode = text(props, "plot_id");
                 if (baseCode.isBlank()) baseCode = text(props, "plotCode");
                 if (baseCode.isBlank()) baseCode = text(props, "code");
@@ -435,7 +457,7 @@ public class PlotService {
                 String remark = text(props, "fid").isBlank() ? null : text(props, "fid") + " 号图斑";
                 plot.setRemark(remark);
                 plot.setIsDeleted(0);
-                applyBase(plot, toReq(plot), ring, code, "GeoJSON 批量导入", farmer);
+                applyBase(plot, toReq(plot), geo, code, "GeoJSON 批量导入", farmer);
                 if (existing == null) {
                     plotMapper.insert(plot);
                     inserted++;
@@ -443,7 +465,7 @@ public class PlotService {
                     plotMapper.updateById(plot);
                     updated++;
                 }
-                replaceVertices(plot.getId(), ring);
+                replaceVertices(plot.getId(), rings);
                 existingByCode.put(code, plot);
                 if ("ABNORMAL".equals(plot.getAreaStatus())) abnormal++;
                 Map<String, Object> d = new LinkedHashMap<>();
@@ -526,10 +548,12 @@ public class PlotService {
     @Transactional
     public void recalc(Long id) {
         Plot plot = requirePlot(id);
-        List<double[]> ring = GeoUtil.parseRing(plot.getGeom());
+        Geometry geometry = GeoUtil.parseGeometry(plot.getGeom());
+        List<List<double[]>> rings = GeoUtil.outerRings(geometry);
         PlotSaveReq req = toReq(plot);
-        applyBase(plot, req, ring, plot.getPlotCode(), "重新核算面积");
+        applyBase(plot, req, geometry, plot.getPlotCode(), "重新核算面积", null);
         plotMapper.updateById(plot);
+        replaceVertices(plot.getId(), rings);
         logService.record("面积核算", "重新核算地块 " + plot.getPlotCode(), "POST", null);
     }
 

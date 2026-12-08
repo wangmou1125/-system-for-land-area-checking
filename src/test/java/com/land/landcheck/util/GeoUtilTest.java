@@ -1,12 +1,17 @@
 package com.land.landcheck.util;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.land.landcheck.common.BizException;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.geom.Polygon;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 几何与面积工具单元测试。
@@ -41,6 +46,29 @@ class GeoUtilTest {
     @Test
     void parseCoordTextRejectsTooFewPoints() {
         assertThrows(BizException.class, () -> GeoUtil.parseCoordText("121.0,42.0;121.001,42.0"));
+    }
+
+    @Test
+    void multiPolygonAreaIsSumOfParts() throws Exception {
+        String geojson = "{\"type\":\"MultiPolygon\",\"coordinates\":["
+                + "[[[121.19,42.27],[121.191,42.27],[121.191,42.271],[121.19,42.271],[121.19,42.27]]],"
+                + "[[[121.192,42.27],[121.193,42.27],[121.193,42.271],[121.192,42.271],[121.192,42.27]]]]}";
+        Geometry geometry = GeoUtil.parseGeometry(geojson);
+        assertTrue(geometry instanceof MultiPolygon);
+        assertEquals(27.51, GeoUtil.areaMu(geometry), 0.1);
+        assertEquals(2, GeoUtil.outerRings(geometry).size());
+        assertEquals("MultiPolygon", new ObjectMapper().readTree(GeoUtil.toGeoJson(geometry)).path("type").asText());
+    }
+
+    @Test
+    void polygonWithHoleSubtractsHole() {
+        String geojson = "{\"type\":\"Polygon\",\"coordinates\":["
+                + "[[121.20,42.27],[121.202,42.27],[121.202,42.272],[121.20,42.272],[121.20,42.27]],"
+                + "[[121.2005,42.2705],[121.2015,42.2705],[121.2015,42.2715],[121.2005,42.2715],[121.2005,42.2705]]]}";
+        Geometry geometry = GeoUtil.parseGeometry(geojson);
+        assertTrue(geometry instanceof Polygon);
+        assertEquals(1, ((Polygon) geometry).getNumInteriorRing());
+        assertEquals(41.26, GeoUtil.areaMu(geometry), 0.1);
     }
 
     @Test

@@ -35,14 +35,21 @@
         </el-form-item>
       </div>
 
+      <el-alert
+        v-if="geometryReadOnly"
+        type="info"
+        :closable="false"
+        show-icon
+        style="margin-bottom:12px"
+        title="该地块为多部件或带洞几何，边界请通过重新导入维护；此处仅可编辑属性。" />
       <el-form-item label="拐点坐标" prop="coords">
-        <el-input v-model="form.coords" type="textarea" :rows="8" placeholder="每行一个拐点：经度,纬度&#10;121.19500000,42.27300000&#10;121.19580000,42.27300000&#10;..." />
+        <el-input v-model="form.coords" type="textarea" :rows="8" :disabled="geometryReadOnly" placeholder="每行一个拐点：经度,纬度&#10;121.19500000,42.27300000&#10;121.19580000,42.27300000&#10;..." />
       </el-form-item>
       <div class="coord-bar">
         <div class="coord-hint">按顺序粘贴地块边界拐点，系统自动闭合、计算实测面积。坐标采用 WGS84 经纬度。</div>
         <div class="coord-btns">
-          <el-button size="small" @click="fillDemo">填入示例坐标</el-button>
-          <el-button size="small" @click="form.coords = ''">清空</el-button>
+          <el-button size="small" :disabled="geometryReadOnly" @click="fillDemo">填入示例坐标</el-button>
+          <el-button size="small" :disabled="geometryReadOnly" @click="form.coords = ''">清空</el-button>
         </div>
       </div>
 
@@ -104,6 +111,7 @@ const rules = {
   ownerName: [{ required: true, message: '请填写权属人', trigger: 'blur' }],
   coords: [{
     validator: (rule, value, cb) => {
+      if (geometryReadOnly.value) return cb()
       const ring = parseCoordsText(value)
       if (ring.length < 3) return cb(new Error('至少需要 3 个有效拐点坐标'))
       cb()
@@ -113,6 +121,7 @@ const rules = {
 }
 
 const previewArea = ref(0)
+const geometryReadOnly = ref(false)
 let previewTimer = null
 
 const preview = computed(() => {
@@ -128,6 +137,7 @@ const preview = computed(() => {
  */
 function schedulePreview() {
   clearTimeout(previewTimer)
+  if (geometryReadOnly.value && !form.coords) return
   const ring = parseCoordsText(form.coords)
   if (ring.length < 3) {
     previewArea.value = 0
@@ -158,6 +168,8 @@ watch(() => props.modelValue, async (open) => {
 })
 
 function reset() {
+  geometryReadOnly.value = false
+  previewArea.value = 0
   Object.assign(form, {
     plotCode: '', villageGroup: '', farmerId: null, ownerName: '', ownerPhone: '',
     landType: '旱地', confirmArea: null, coords: '', address: '', remark: '', changeReason: ''
@@ -177,14 +189,21 @@ async function loadOptions() {
 async function loadPlot() {
   const data = await api.plotDetail(props.plotId)
   const p = data.plot
+  const geom = data.geometry
+  const simple = geom?.type === 'Polygon' && Array.isArray(geom.coordinates) && geom.coordinates.length === 1
+  geometryReadOnly.value = !simple
   let coords = ''
-  if (data.vertices?.length) coords = ringToText(data.vertices.map((v) => [Number(v.lng), Number(v.lat)]))
-  else if (data.geometry?.coordinates?.[0]) coords = ringToText(data.geometry.coordinates[0])
+  if (simple) {
+    if (data.vertices?.length) coords = ringToText(data.vertices.map((v) => [Number(v.lng), Number(v.lat)]))
+    else if (geom.coordinates?.[0]) coords = ringToText(geom.coordinates[0])
+  }
   Object.assign(form, {
     plotCode: p.plotCode, villageGroup: p.villageGroup, farmerId: p.farmerId, ownerName: p.ownerName,
     ownerPhone: p.ownerPhone, landType: p.landType, confirmArea: Number(p.confirmArea), coords,
     address: p.address, remark: p.remark || '', changeReason: ''
   })
+  // 多部件/带洞几何不重建坐标，直接使用后端已核算面积
+  previewArea.value = simple ? 0 : (Number(p.measuredArea) || 0)
 }
 
 function onFarmerChange(id) {
@@ -216,6 +235,7 @@ function submit() {
     saving.value = true
     try {
       const payload = { ...form }
+      if (geometryReadOnly.value) delete payload.coords
       if (!payload.farmerId) payload.farmerId = null
       if (!payload.confirmArea) payload.confirmArea = null
       if (props.plotId) {

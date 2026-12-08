@@ -53,7 +53,7 @@
 
 ### 1.3 支持 MultiPolygon 与内环
 
-> **状态：部分完成**：当前明确拒绝 MultiPolygon 与内环，避免静默截断造成错误面积；完整支持需要几何存储与编辑改造。
+> **状态：已完成**：GeoUtil / PlotService / OverlapService 已改为完整 JTS 几何；内环面积按外环减内环，MultiPolygon 逐面累加；多部件编辑时表单锁定边界、仅允许修改属性。
 
 - **现状**：`GeoUtil.parseRing` 对 MultiPolygon 只取第一个面，内环（洞）直接丢弃，`toGeoJson` 永远写回单外环 Polygon。带洞地块面积会偏大，二次编辑后数据不可逆。
 - **位置**：[GeoUtil.java](src/main/java/com/land/landcheck/util/GeoUtil.java)、[PlotService.java](src/main/java/com/land/landcheck/service/PlotService.java)
@@ -272,7 +272,7 @@ ALTER TABLE sys_log          ADD INDEX idx_user (user_id);
 
 ### 4.1 测试
 
-- [ ] `GeoUtil` 面积：正方形/三角形/带洞多边形与已知值对照
+- [x] `GeoUtil` 面积：正方形/三角形/带洞多边形与已知值对照
 - [ ] `OverlapService`：相交、相离、包含、共边、带洞
 - [ ] 权限：未登录 401、角色不符 403、农户越权访问他人地块 403
 - [ ] 导入：同编号更新、缺失农户自动建档、非法坐标跳过
